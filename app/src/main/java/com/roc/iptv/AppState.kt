@@ -1,0 +1,115 @@
+package com.roc.iptv
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class Screen { SETUP, HOME, LIVE, MOVIES, SERIES, DETAIL, PLAYER, SEARCH, SETTINGS }
+
+/** The whole app's state: which subscription, which screen, what is playing. */
+class AppState(ctx: Context) {
+    val store = Store(ctx)
+    val engine = Engine(ctx, store)
+
+    var playlists by mutableStateOf(store.playlists)
+        private set
+    var active by mutableStateOf(store.playlists.firstOrNull { it.id == store.activeId } ?: store.playlists.firstOrNull())
+        private set
+    var screen by mutableStateOf(if (active == null) Screen.SETUP else Screen.HOME)
+    val back = mutableStateListOf<Screen>()
+
+    /** the film / series opened in the details page */
+    var detail by mutableStateOf<Item?>(null)
+    /** live list the full-screen player moves in with ▲ ▼ */
+    var zapList by mutableStateOf<List<Item>>(emptyList())
+    var nowItem by mutableStateOf<Item?>(null)
+    var nowTitle by mutableStateOf("")
+    var expiry by mutableStateOf("")
+    var favVersion by mutableStateOf(0)
+
+    val source: Source? get() = active?.let { Sources.of(it, store.deviceMac) }
+
+    fun go(s: Screen) {
+        if (s != screen) { back.add(screen); screen = s }
+    }
+    fun goBack(): Boolean {
+        if (back.isEmpty()) return false
+        if (screen == Screen.PLAYER) engine.stop()
+        screen = back.removeAt(back.size - 1)
+        return true
+    }
+    fun home() { back.clear(); screen = Screen.HOME }
+
+    fun addPlaylist(p: Playlist) {
+        val l = playlists.filterNot { it.id == p.id } + p
+        store.playlists = l
+        playlists = l
+        use(p)
+    }
+    fun removePlaylist(p: Playlist) {
+        val l = playlists.filterNot { it.id == p.id }
+        store.playlists = l
+        playlists = l
+        if (active?.id == p.id) { active = l.firstOrNull(); store.activeId = active?.id ?: "" }
+        if (active == null) { back.clear(); screen = Screen.SETUP }
+    }
+    fun use(p: Playlist) {
+        active = p
+        store.activeId = p.id
+        back.clear()
+        screen = Screen.HOME
+    }
+
+    fun isFav(it: Item) = active?.let { p -> store.isFavorite(p.id, it) } ?: false
+    fun toggleFav(it: Item): Boolean {
+        val p = active ?: return false
+        val r = store.toggleFavorite(p.id, it)
+        favVersion++
+        return r
+    }
+
+    /** opens a live channel / film / episode full screen */
+    fun playItem(item: Item, list: List<Item> = emptyList(), fullScreen: Boolean = true) {
+        val src = source ?: return
+        val p = active ?: return
+        nowItem = item
+        nowTitle = item.name
+        if (list.isNotEmpty()) zapList = list
+        store.addRecent(p.id, item)
+        if (item.section == Section.LIVE) store.lastChannel = item.id
+        engine.play(PlayRequest(item.name, src.playHeaders(), item.section == Section.LIVE, posKey = if (item.section == Section.LIVE) null else p.id + ":" + item.id) {
+            src.urls(item)
+        })
+        if (fullScreen) go(Screen.PLAYER)
+    }
+
+    fun playEpisode(series: Item, ep: Episode) {
+        val src = source ?: return
+        val p = active ?: return
+        nowItem = series
+        nowTitle = "${series.name} · S${ep.season} E${ep.number}"
+        store.addRecent(p.id, series)
+        engine.play(PlayRequest(nowTitle, src.playHeaders(), false, posKey = p.id + ":" + series.id + ":" + ep.id) { src.episodeUrls(series, ep) })
+        go(Screen.PLAYER)
+    }
+
+    fun playCatchup(item: Item, e: Epg) {
+        val src = source ?: return
+        nowItem = item
+        nowTitle = "${item.name} · ${e.title}"
+        engine.play(PlayRequest(nowTitle, src.playHeaders(), false) { src.catchup(item, e) })
+        go(Screen.PLAYER)
+    }
+
+    /** ▲ ▼ in the full-screen player */
+    fun zap(step: Int) {
+        val l = zapList
+        val cur = nowItem ?: return
+        if (l.isEmpty()) return
+        val i = l.indexOfFirst { it.id == cur.id }
+        val n = l[((if (i < 0) 0 else i) + step + l.size) % l.size]
+        playItem(n, fullScreen = false)
+    }
+}

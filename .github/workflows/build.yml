@@ -1,0 +1,44 @@
+name: Build Roc IPTV
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - name: Keep the same signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: roc-iptv-signing-key-v1
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease 2>&1 | tee build.log
+      - name: Show errors
+        if: failure()
+        run: grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
+      - name: Publish
+        run: mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/Roc-IPTV.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build${{ github.run_number }}
+          name: Roc IPTV (build ${{ github.run_number }})
+          files: out/Roc-IPTV.apk
+          body: "📺 Roc IPTV për Android TV / TV Box / Fire TV"

@@ -1,0 +1,317 @@
+package com.roc.iptv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+
+@Composable
+fun Root(a: AppState) {
+    RocBackground {
+        when (a.screen) {
+            Screen.SETUP -> SetupScreen(a)
+            Screen.HOME -> HomeScreen(a)
+            Screen.LIVE -> LiveScreen(a)
+            Screen.MOVIES -> VodScreen(a, Section.MOVIES)
+            Screen.SERIES -> VodScreen(a, Section.SERIES)
+            Screen.DETAIL -> DetailScreen(a)
+            Screen.PLAYER -> PlayerScreen(a)
+            Screen.SEARCH -> SearchScreen(a)
+            Screen.SETTINGS -> SettingsScreen(a)
+        }
+    }
+}
+
+/** Top line of the design: Home | Live | Movies | Series | [search]  ……  logo */
+@Composable
+fun TopBar(a: AppState, current: Screen) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(Screen.HOME to L["home"], Screen.LIVE to L["live"], Screen.MOVIES to L["movies"], Screen.SERIES to L["series"]).forEach { (s, label) ->
+            var f by remember { mutableStateOf(false) }
+            Text2(label, if (s == current) C.gold else if (f) Color.White else C.dim, if (s == current || f) FontWeight.Bold else FontWeight.Medium,
+                Modifier.onFocusChanged { f = it.isFocused }.clip(RoundedCornerShape(6.dp)).background(if (f) C.focus else Color.Transparent)
+                    .clickable(remember { MutableInteractionSource() }, null) { if (s == Screen.HOME) a.home() else if (s != current) { a.back.clear(); a.back.add(Screen.HOME); a.screen = s } }
+                    .padding(horizontal = 8.dp, vertical = 4.dp))
+            T("|", 14, C.dim)
+        }
+        Spacer(Modifier.width(14.dp))
+        var sf by remember { mutableStateOf(false) }
+        Row(
+            Modifier.width(260.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x22FFFFFF))
+                .border(if (sf) 2.dp else 1.dp, if (sf) Color.White else Color(0x77FFFFFF), RoundedCornerShape(16.dp))
+                .onFocusChanged { sf = it.isFocused }.clickable(remember { MutableInteractionSource() }, null) { a.go(Screen.SEARCH) }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { T("⌕  " + L["search"], 13, C.dim) }
+        Spacer(Modifier.weight(1f))
+        var gf by remember { mutableStateOf(false) }
+        T("⚙", 18, if (gf) Color.White else C.dim, modifier = Modifier.onFocusChanged { gf = it.isFocused }.clip(RoundedCornerShape(6.dp))
+            .background(if (gf) C.focus else Color.Transparent).clickable(remember { MutableInteractionSource() }, null) { a.go(Screen.SETTINGS) }.padding(6.dp))
+        Spacer(Modifier.width(12.dp))
+        Logo()
+    }
+}
+
+@Composable
+private fun Text2(s: String, color: Color, w: FontWeight, m: Modifier) = androidx.compose.material3.Text(s, m, color = color, fontSize = 15.sp, fontWeight = w)
+
+/* ======================================================================= Home */
+@Composable
+fun HomeScreen(a: AppState) {
+    val p = a.active ?: return
+    var counts by remember(p.id) { mutableStateOf(Triple(-1, -1, -1)) }
+    var err by remember(p.id) { mutableStateOf<String?>(null) }
+    val recent = remember(p.id, a.screen) { a.store.recent(p.id) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(p.id) {
+        runCatching { first.requestFocus() }
+        val src = a.source ?: return@LaunchedEffect
+        try {
+            a.expiry = src.login()
+            val live = src.items(Section.LIVE, null).size
+            counts = Triple(live, -1, -1)
+        } catch (e: Exception) { err = L["loginFail"] + " (" + (e.message ?: "") + ")" }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(a, Screen.HOME)
+        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(p.name, 22, weight = FontWeight.Bold)
+                Spacer(Modifier.width(12.dp))
+                if (a.expiry.isNotBlank()) T(L["expires"] + ": " + a.expiry, 13, C.dim)
+            }
+            err?.let { Spacer(Modifier.height(6.dp)); T(it, 13, C.live, lines = 2) }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                HomeTile("📺", L["live"], if (counts.first >= 0) "${counts.first} ${L["channels"]}" else "", Brush.linearGradient(listOf(Color(0xFF3A3FA8), Color(0xFF7A3FC8))), Modifier.weight(1f).focusRequester(first)) { a.go(Screen.LIVE) }
+                HomeTile("🎬", L["movies"], "", Brush.linearGradient(listOf(Color(0xFF7A2E8E), Color(0xFFC0407A))), Modifier.weight(1f)) { a.go(Screen.MOVIES) }
+                HomeTile("🎞", L["series"], "", Brush.linearGradient(listOf(Color(0xFF2E5E9E), Color(0xFF3FA0C8))), Modifier.weight(1f)) { a.go(Screen.SERIES) }
+            }
+            if (recent.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp))
+                T(L["continue"], 15, C.dim, FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recent.take(15), key = { it.section.name + it.id }) { it ->
+                        SmallCard(it) {
+                            when (it.section) {
+                                Section.LIVE -> a.playItem(it)
+                                else -> { a.detail = it; a.go(Screen.DETAIL) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTile(icon: String, title: String, sub: String, bg: Brush, modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(
+        modifier.height(170.dp).scale(if (f) 1.04f else 1f).clip(RoundedCornerShape(16.dp)).background(bg)
+            .border(if (f) 3.dp else 1.dp, if (f) Color.White else Color(0x44FFFFFF), RoundedCornerShape(16.dp))
+            .onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(20.dp),
+    ) {
+        T(icon, 40, modifier = Modifier.align(Alignment.TopStart))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            T(title, 24, weight = FontWeight.Bold)
+            if (sub.isNotBlank()) T(sub, 13, Color(0xDDFFFFFF))
+        }
+    }
+}
+
+@Composable
+fun SmallCard(it: Item, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Column(
+        Modifier.width(150.dp).clip(RoundedCornerShape(10.dp)).background(if (f) C.focus else Color(0x22FFFFFF))
+            .border(if (f) 2.dp else 0.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
+            .onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(8.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(if (it.section == Section.LIVE) 70.dp else 180.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33000000)), contentAlignment = Alignment.Center) {
+            if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize().padding(if (it.section == Section.LIVE) 10.dp else 0.dp),
+                contentScale = if (it.section == Section.LIVE) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
+            else T(it.name.take(2).uppercase(), 22, C.dim, FontWeight.Bold)
+        }
+        Spacer(Modifier.height(6.dp))
+        T(it.name, 12)
+    }
+}
+
+/* ======================================================================= Add a subscription */
+@Composable
+fun Field(label: String, value: String, onChange: (String) -> Unit, password: Boolean = false, modifier: Modifier = Modifier) {
+    var f by remember { mutableStateOf(false) }
+    Column(modifier) {
+        T(label, 12, C.dim)
+        Spacer(Modifier.height(4.dp))
+        BasicTextField(
+            value, onChange, singleLine = true,
+            textStyle = TextStyle(color = C.text, fontSize = 15.sp),
+            cursorBrush = Brush.verticalGradient(listOf(Color.White, Color.White)),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x26FFFFFF))
+                .border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x44FFFFFF), RoundedCornerShape(8.dp))
+                .onFocusChanged { f = it.isFocused }.padding(horizontal = 12.dp, vertical = 11.dp),
+        )
+    }
+}
+
+@Composable
+fun SetupScreen(a: AppState) {
+    var kind by remember { mutableStateOf(Kind.XTREAM) }
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf(a.store.deviceMac) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxSize().padding(40.dp)) {
+        Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+            Logo()
+            Spacer(Modifier.height(18.dp))
+            T(L["welcome"], 28, weight = FontWeight.Bold, lines = 2)
+            Spacer(Modifier.height(8.dp))
+            T(L["onlyPlayer"], 15, C.dim, lines = 3)
+            Spacer(Modifier.height(20.dp))
+            T(L["deviceMac"] + ": " + a.store.deviceMac, 14, C.gold)
+        }
+        Column(Modifier.weight(0.58f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(C.panel).padding(22.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(Kind.XTREAM to "Xtream Codes", Kind.M3U to "M3U", Kind.MAC to "MAC Portal").forEach { (k, l) ->
+                    Pill(l, strong = kind == k) { kind = k; msg = null }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Field(L["name"], name, { name = it })
+            Spacer(Modifier.height(10.dp))
+            when (kind) {
+                Kind.XTREAM -> {
+                    Field(L["server"], url, { url = it })
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Field(L["user"], user, { user = it }, modifier = Modifier.weight(1f))
+                        Field(L["pass"], pass, { pass = it }, password = true, modifier = Modifier.weight(1f))
+                    }
+                }
+                Kind.M3U -> Field(L["m3uUrl"], url, { url = it })
+                Kind.MAC -> {
+                    Field(L["portal"], url, { url = it })
+                    Spacer(Modifier.height(10.dp))
+                    Field(L["mac"], mac, { mac = it.uppercase() })
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill(if (busy) L["checking"] else L["save"]) {
+                    if (busy || url.isBlank()) return@Pill
+                    busy = true; msg = null
+                    val p = Playlist(System.currentTimeMillis().toString(), name.ifBlank { url.substringAfter("//").substringBefore("/").substringBefore(":") },
+                        kind, url.trim(), user.trim(), pass.trim(), if (kind == Kind.MAC) mac.trim() else "")
+                    scope.launch {
+                        try {
+                            a.expiry = Sources.of(p, a.store.deviceMac).login()
+                            a.addPlaylist(p)
+                        } catch (e: Exception) {
+                            msg = L["loginFail"] + " (" + (e.message ?: "") + ")"
+                        }
+                        busy = false
+                    }
+                }
+                if (a.playlists.isNotEmpty()) { Spacer(Modifier.width(10.dp)); Pill(L["back"], strong = false) { a.goBack() || run { a.home(); true } } }
+            }
+            msg?.let { Spacer(Modifier.height(10.dp)); T(it, 13, C.live, lines = 3) }
+        }
+    }
+}
+
+/* ======================================================================= Settings */
+@Composable
+fun SettingsScreen(a: AppState) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar(a, Screen.SETTINGS)
+        Row(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(C.panel).padding(14.dp)) {
+                T(L["playlists"], 17, weight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f)) {
+                    items(a.playlists, key = { it.id }) { p ->
+                        TvRow(selected = p.id == a.active?.id, height = 56.dp, onClick = { a.use(p) }) {
+                            Column(Modifier.weight(1f)) {
+                                T(p.name, 14, weight = FontWeight.SemiBold)
+                                T(p.kind.name + " · " + p.url.substringAfter("//").substringBefore("/"), 11, C.dim)
+                            }
+                            if (p.id == a.active?.id) T("✓", 16, C.gold)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill("+ " + L["add"]) { a.go(Screen.SETUP) }
+                    a.active?.let { p -> Pill(L["remove"] + " “" + p.name + "”", strong = false) { a.removePlaylist(p) } }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(C.panel).padding(14.dp)) {
+                T(L["buffer"], 17, weight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                var b by remember { mutableStateOf(a.store.buffer) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(0 to L["fast"], 1 to L["normal"], 2 to L["stable"]).forEach { (v, l) -> Pill(l, strong = b == v) { b = v; a.store.buffer = v } }
+                }
+                Spacer(Modifier.height(18.dp))
+                T(L["deviceMac"], 14, C.dim)
+                T(a.store.deviceMac, 18, C.gold, FontWeight.Bold)
+                Spacer(Modifier.height(18.dp))
+                T("Roc IPTV 1.0", 13, C.dim)
+                T(L["onlyPlayer"], 12, C.dim, lines = 2)
+            }
+        }
+    }
+}
