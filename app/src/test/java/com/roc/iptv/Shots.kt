@@ -1,13 +1,14 @@
 package com.roc.iptv
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -49,50 +50,42 @@ private class FakeSource : Source {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
 class Shots {
-    @get:Rule val rule = createComposeRule()
+    private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     private fun state(): AppState {
-        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val p = Playlist("demo", "Abonimi im", Kind.XTREAM, "http://demo.example", "demo", "demo")
         Store(ctx).apply { playlists = listOf(p); activeId = p.id }
         Sources.put(p, FakeSource())
         return AppState(ctx)
     }
 
-    private fun shot(name: String) {
-        rule.mainClock.advanceTimeBy(1500)
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(1500)
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+    private fun draw(name: String, a: AppState) {
+        val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        act.setContent { Root(a) }
+        repeat(12) {
+            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+            Thread.sleep(60)
+        }
+        val v = act.window.decorView
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
         val dir = File("build/shots").apply { mkdirs() }
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun open(s: Screen, setup: (AppState) -> Unit = {}) {
-        rule.mainClock.autoAdvance = false
-        val a = state()
-        setup(a)
-        a.screen = s
-        rule.setContent { Root(a) }
-    }
-
-    @Test fun home() { open(Screen.HOME); shot("1-kryefaqja") }
+    @Test fun home() { draw("1-kryefaqja", state()) }
 
     @Test fun live() {
-        open(Screen.LIVE) { a ->
-            a.nowItem = Item("0", "Lajme 24 FHD", Section.LIVE, "0", number = 101, archiveDays = 7)
-        }
-        shot("2-live")
+        val a = state()
+        a.nowItem = Item("0", "Lajme 24 FHD", Section.LIVE, "0", number = 101, archiveDays = 7)
+        a.screen = Screen.LIVE
+        draw("2-live", a)
     }
 
-    @Test fun movies() { open(Screen.MOVIES); shot("3-filma") }
+    @Test fun movies() { val a = state(); a.screen = Screen.MOVIES; draw("3-filma", a) }
 
     @Test fun setup() {
-        rule.mainClock.autoAdvance = false
-        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         Store(ctx).playlists = emptyList()
-        val a = AppState(ctx)
-        rule.setContent { Root(a) }
-        shot("4-abonimi")
+        draw("4-abonimi", AppState(ctx))
     }
 }
