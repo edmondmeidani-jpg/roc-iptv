@@ -65,10 +65,10 @@ object Ico {
         strokeLineWidth = w, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
     ).build()
 
-    val tv = v("M5.5 7h13a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z M8 3l4 4 4 -4 M7 21h1 M16 21h1", 1.7f)
-    val film = v("M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M3.5 9.5l16 -4.2 -0.9 -3.2 -16 4.2z M7 5.4l2.2 3.1 M12 4.1l2.2 3.1", 1.7f)
-    val reel = v("M2 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9.4 7.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M9.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M4.9 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M13.9 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M20 12v9", 1.7f)
-    val replay = v("M4 12a8 8 0 1 0 2.5 -5.8 M4 3v5h5", 1.7f)
+    val tv = v("M5.5 7h13a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z M8 3l4 4 4 -4 M7 21h1 M16 21h1", 2.1f)
+    val film = v("M5 10h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M3.5 9.5l16 -4.2 -0.9 -3.2 -16 4.2z M7 5.4l2.2 3.1 M12 4.1l2.2 3.1", 2.1f)
+    val reel = v("M2 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9.4 7.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M9.4 16.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M4.9 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M13.9 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0 M20 12v9", 2.1f)
+    val replay = v("M4 12a8 8 0 1 0 2.5 -5.8 M4 3v5h5", 2.2f)
     val heart = v("M12 21c0 0 -7 -4.5 -9.5 -9a5.5 5.5 0 0 1 9.5 -6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5 -9.5 9 -9.5 9z", 2f)
     val list = v("M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M8 8h8 M8 12h8 M8 16h5", 2f)
     val gear = v("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M12 2v3 M12 19v3 M4.2 4.2l2.1 2.1 M17.7 17.7l2.1 2.1 M2 12h3 M19 12h3 M4.2 19.8l2.1 -2.1 M17.7 6.3l2.1 -2.1", 2f)
@@ -122,35 +122,28 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(18.dp), focused: Boolean = 
         .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x24FFFFFF), shape)
 
 /**
- * A round 3D button: glossy ball with a thick lower edge and a light on top.
- * Grey when idle, purple and glowing when the remote is on it (or when [accent]).
+ * A round button like IBO's: a soft matte ball (light from the top-left, no shine spot),
+ * grey when idle; purple with a thin ring around it when the remote is on it (or when [accent]).
  */
 @Composable
 fun Orb(size: Dp, icon: ImageVector, focused: Boolean, accent: Boolean = false, iconSize: Dp = size * 0.46f) {
     val lit = focused || accent
-    val sc by animateFloatAsState(if (focused) 1.1f else 1f, label = "orb")
+    val sc by animateFloatAsState(if (focused) 1.08f else 1f, label = "orb")
     Box(Modifier.size(size).scale(sc).drawBehind {
         val r = this.size.minDimension / 2
         val c = center
-        val edge = r * 0.12f
-        if (lit) {
-            drawCircle(Brush.radialGradient(listOf(Color(0xB39A5CFF), Color.Transparent), c, r * 1.75f), r * 1.75f, c)
-        }
-        // thick lower edge = depth
-        drawCircle(if (lit) Color(0xFF2E0C78) else Color(0xFF13101E), r, Offset(c.x, c.y + edge))
-        // ball
+        // soft shadow under the ball
+        drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), Offset(c.x, c.y + r * .12f), r * 1.18f), r * 1.18f, Offset(c.x, c.y + r * .12f))
+        if (focused) drawCircle(Brush.radialGradient(listOf(Color(0x809A5CFF), Color.Transparent), c, r * 1.6f), r * 1.6f, c)
         drawCircle(
             Brush.radialGradient(
-                if (lit) listOf(Color(0xFFC7A6FF), Color(0xFF8A55FF), Color(0xFF5A22D6), Color(0xFF3A118F))
-                else listOf(Color(0xFF6B6680), Color(0xFF3A3650), Color(0xFF1D1A2B)),
-                Offset(c.x - r * .3f, c.y - r * .5f), r * 1.7f,
+                if (lit) listOf(Color(0xFFB08BFF), Color(0xFF7C45F0), Color(0xFF5420C4), Color(0xFF3B1292))
+                else listOf(Color(0xFF8A8799), Color(0xFF55526A), Color(0xFF34314A), Color(0xFF221F33)),
+                Offset(c.x - r * .35f, c.y - r * .4f), r * 1.75f,
             ), r, c,
         )
-        // light on top
-        drawOval(Brush.verticalGradient(listOf(Color(if (lit) 0x59FFFFFF else 0x38FFFFFF), Color.Transparent), c.y - r * .86f, c.y - r * .26f),
-            Offset(c.x - r * .5f, c.y - r * .84f), Size(r * 1f, r * .5f))
-        if (focused) drawCircle(Color(0x40BE96FF), r + 5.dp.toPx(), c, style = Stroke(5.dp.toPx()))
-        else drawCircle(Color(0x24FFFFFF), r, c, style = Stroke(1.dp.toPx()))
+        // thin ring a little away from the ball, like the focus ring of IBO
+        if (focused) drawCircle(Color(0xCCB48CFF), r + 7.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
     }, contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(iconSize), tint = Color.White)
     }
@@ -173,13 +166,18 @@ fun BigOrb(label: String, icon: ImageVector, modifier: Modifier = Modifier, sub:
     }
 }
 
-/** small round 3D button */
+/** small rounded-square button (profile, refresh, search), like IBO's top-right ones */
 @Composable
-fun SmallOrb(icon: ImageVector, modifier: Modifier = Modifier, accent: Boolean = false, size: Dp = 40.dp, onClick: () -> Unit) {
+fun SmallOrb(icon: ImageVector, modifier: Modifier = Modifier, accent: Boolean = false, size: Dp = 44.dp, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Box(modifier.onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick)) {
-        Orb(size, icon, f, accent, iconSize = size * 0.42f)
-    }
+    val shape = RoundedCornerShape(13.dp)
+    Box(
+        modifier.size(size).scale(if (f) 1.08f else 1f).onFocusChanged { f = it.isFocused }.clip(shape)
+            .background(if (f || accent) Brush.linearGradient(listOf(Color(0xFF9A6BFF), Color(0xFF5A22D6))) else Brush.linearGradient(listOf(Color(0xFF3A3650), Color(0xFF24213A))))
+            .border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x26FFFFFF), shape)
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(size * 0.46f), tint = Color.White) }
 }
 
 /** glass pill with a purple 3D ball at the start (Favourites, Change subscription, Settings) */
