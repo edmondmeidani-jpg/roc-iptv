@@ -62,10 +62,12 @@ class Shots {
     private fun draw(name: String, a: AppState) {
         val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         act.setContent { Root(a) }
-        repeat(12) {
-            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
-            Thread.sleep(60)
+        repeat(40) {
+            ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
+            Thread.sleep(40)
+            act.window.decorView.invalidate()
         }
+        println("SHOT $name expiry='${a.expiry}' screen=${a.screen} now=${a.nowItem?.name}")
         val v = act.window.decorView
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
