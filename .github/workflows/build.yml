@@ -38,7 +38,7 @@ jobs:
       - name: Pictures of the screens
         continue-on-error: true
         run: |
-          gradle --no-daemon testDebugUnitTest --tests 'com.roc.iptv.Shots' 2>&1 | tail -60
+          gradle --no-daemon testDebugUnitTest --tests 'com.roc.iptv.Shots' 2>&1 | grep -E "SHOT|FAILED|Exception|at com.roc" | head -40
           ls -la app/build/shots || true
       - name: Publish
         run: mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/Roc-IPTV.apk

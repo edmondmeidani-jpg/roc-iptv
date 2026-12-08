@@ -195,11 +195,14 @@ fun OrbPill(text: String, icon: ImageVector, modifier: Modifier = Modifier, onCl
     }
 }
 
+/** set to false only when the screens are drawn as pictures on the build machine */
+object Ticker { @JvmField var on = true }
+
 /** clock that moves by itself */
 @Composable
 fun rememberNow(): Long {
     val t by produceState(System.currentTimeMillis()) {
-        while (true) { value = System.currentTimeMillis(); delay(15_000) }
+        while (Ticker.on) { value = System.currentTimeMillis(); delay(15_000) }
     }
     return t
 }

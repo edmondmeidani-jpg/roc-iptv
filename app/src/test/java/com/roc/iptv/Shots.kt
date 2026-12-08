@@ -1,12 +1,11 @@
 package com.roc.iptv
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import org.robolectric.Robolectric
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import org.junit.Rule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Test
@@ -59,18 +58,15 @@ class Shots {
         return AppState(ctx)
     }
 
+    @get:Rule val rule = createComposeRule()
+
     private fun draw(name: String, a: AppState) {
-        val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        act.setContent { Root(a) }
-        repeat(40) {
-            ShadowLooper.idleMainLooper(150, TimeUnit.MILLISECONDS)
-            Thread.sleep(40)
-            act.window.decorView.invalidate()
-        }
-        println("SHOT $name expiry='${a.expiry}' screen=${a.screen} now=${a.nowItem?.name}")
-        val v = act.window.decorView
-        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-        v.draw(Canvas(bmp))
+        Ticker.on = false
+        rule.setContent { Root(a) }
+        repeat(6) { rule.mainClock.advanceTimeBy(500); Thread.sleep(50) }
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        println("SHOT $name expiry='${a.expiry}' screen=${a.screen}")
         val dir = File("build/shots").apply { mkdirs() }
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
