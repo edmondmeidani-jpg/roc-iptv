@@ -100,12 +100,7 @@ fun T(s: String, size: Int = 13, color: Color = C.text, weight: FontWeight = Fon
 /** The Roc logo (the play mark of the app icon + name). */
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_mark), null, Modifier.size(30.dp))
-        Spacer(Modifier.width(7.dp))
-        Text("ROC", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-        Text(" IPTV", color = C.gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    }
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo_h), null, modifier.height(30.dp))
 }
 
 @Composable

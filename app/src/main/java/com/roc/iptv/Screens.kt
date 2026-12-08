@@ -117,7 +117,7 @@ fun HomeScreen(a: AppState) {
     Box(Modifier.fillMaxSize()) {
         /* ---- top line */
         Row(Modifier.fillMaxWidth().padding(start = 44.dp, end = 44.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(64.dp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(72.dp))
             Spacer(Modifier.width(26.dp))
             Column(Modifier.width(250.dp).height(66.dp).glass(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 7.dp)) {
                 T(Dates.day(now), 12, weight = FontWeight.SemiBold)
