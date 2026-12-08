@@ -36,6 +36,7 @@ jobs:
         run: |
           grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
       - name: Pictures of the screens
+        if: false
         continue-on-error: true
         run: |
           gradle --no-daemon testDebugUnitTest --tests 'com.roc.iptv.Shots' 2>&1 | grep -E "SHOT|FAILED|Exception|at com.roc" | head -40

@@ -44,6 +44,11 @@ class Store(ctx: Context) {
         get() = prefs.getString("last_ch", "") ?: ""
         set(v) = prefs.edit().putString("last_ch", v).apply()
 
+    /** play the 6-second intro when the app opens */
+    var intro: Boolean
+        get() = prefs.getBoolean("intro", true)
+        set(v) = prefs.edit().putBoolean("intro", v).apply()
+
     /** buffer before playing: 0 fast, 1 normal, 2 stable */
     var buffer: Int
         get() = prefs.getInt("buffer", 1)

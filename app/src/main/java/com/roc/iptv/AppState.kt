@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class Screen { SETUP, HOME, LIVE, MOVIES, SERIES, DETAIL, PLAYER, SEARCH, SETTINGS }
+enum class Screen { INTRO, SETUP, HOME, LIVE, MOVIES, SERIES, DETAIL, PLAYER, SEARCH, SETTINGS }
 
 /** The whole app's state: which subscription, which screen, what is playing. */
 class AppState(ctx: Context) {
@@ -17,7 +17,8 @@ class AppState(ctx: Context) {
         private set
     var active by mutableStateOf(store.playlists.firstOrNull { it.id == store.activeId } ?: store.playlists.firstOrNull())
         private set
-    var screen by mutableStateOf(if (active == null) Screen.SETUP else Screen.HOME)
+    var screen by mutableStateOf(if (store.intro) Screen.INTRO else if (active == null) Screen.SETUP else Screen.HOME)
+    fun afterIntro() { back.clear(); screen = if (active == null) Screen.SETUP else Screen.HOME }
     val back = mutableStateListOf<Screen>()
 
     /** the film / series opened in the details page */

@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 fun Root(a: AppState) {
     RocBackground {
         when (a.screen) {
+            Screen.INTRO -> IntroScreen(a)
             Screen.SETUP -> SetupScreen(a)
             Screen.HOME -> HomeScreen(a)
             Screen.LIVE -> LiveScreen(a)
@@ -328,6 +329,14 @@ fun SettingsScreen(a: AppState) {
                 var b by remember { mutableStateOf(a.store.buffer) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(0 to L["fast"], 1 to L["normal"], 2 to L["stable"]).forEach { (v, l) -> Pill(l, strong = b == v) { b = v; a.store.buffer = v } }
+                }
+                Spacer(Modifier.height(18.dp))
+                T(L["intro"], 17, weight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                var intro by remember { mutableStateOf(a.store.intro) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill(L["on"], strong = intro) { intro = true; a.store.intro = true }
+                    Pill(L["off"], strong = !intro) { intro = false; a.store.intro = false }
                 }
                 Spacer(Modifier.height(18.dp))
                 T(L["deviceMac"], 14, C.dim)

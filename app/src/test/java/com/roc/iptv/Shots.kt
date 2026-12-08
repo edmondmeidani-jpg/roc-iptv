@@ -53,7 +53,7 @@ class Shots {
 
     private fun state(): AppState {
         val p = Playlist("demo", "Abonimi im", Kind.XTREAM, "http://demo.example", "demo", "demo")
-        Store(ctx).apply { playlists = listOf(p); activeId = p.id }
+        Store(ctx).apply { playlists = listOf(p); activeId = p.id; intro = false }
         Sources.put(p, FakeSource())
         return AppState(ctx)
     }

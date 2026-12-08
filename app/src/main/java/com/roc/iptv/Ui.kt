@@ -128,7 +128,7 @@ object L {
         "morning" to "Mirëmëngjes", "day" to "Mirëdita", "evening" to "Mirëmbrëma", "fullScreen" to "Ekran i plotë", "changeSub" to "Ndrysho abonimin",
         "expiresIn" to "Abonimi skadon pas", "days" to "ditë", "subscription" to "Abonimi", "next" to "Më pas", "liveTv" to "Live TV",
         "hintOk" to "Luaj / ekran i plotë", "hintLr" to "Kanalet", "hintUp" to "Kategoritë", "hintMenu" to "Të preferuarat", "catchupDays" to "CATCH UP %d DITË",
-        "playing" to "Duke luajtur", "pastShows" to "Programet e kaluara", "refreshing" to "Po rifreskohet…",
+        "playing" to "Duke luajtur", "intro" to "Intro në hapje", "on" to "Po", "off" to "Jo", "pastShows" to "Programet e kaluara", "refreshing" to "Po rifreskohet…",
     )
     private val en = mapOf(
         "home" to "Home", "live" to "Live", "movies" to "Movies", "series" to "Series", "search" to "Search…", "recent" to "Recently Viewed",
@@ -144,7 +144,7 @@ object L {
         "morning" to "Good morning", "day" to "Good afternoon", "evening" to "Good evening", "fullScreen" to "Full screen", "changeSub" to "Change playlist",
         "expiresIn" to "Subscription expires in", "days" to "days", "subscription" to "Playlist", "next" to "Next", "liveTv" to "Live TV",
         "hintOk" to "Play / full screen", "hintLr" to "Channels", "hintUp" to "Categories", "hintMenu" to "Favorites", "catchupDays" to "CATCH UP %d DAYS",
-        "playing" to "Playing", "pastShows" to "Past programmes", "refreshing" to "Refreshing…",
+        "playing" to "Playing", "intro" to "Intro at start", "on" to "On", "off" to "Off", "pastShows" to "Past programmes", "refreshing" to "Refreshing…",
     )
     private val fr = en + mapOf(
         "home" to "Accueil", "movies" to "Films", "series" to "Séries", "search" to "Rechercher…", "recent" to "Vus récemment", "all" to "Tous",
@@ -153,7 +153,7 @@ object L {
         "retry" to "Réessayer", "back" to "Retour", "continue" to "Continuer", "noResults" to "Aucun résultat", "now" to "Maintenant",
         "morning" to "Bonjour", "day" to "Bonjour", "evening" to "Bonsoir", "fullScreen" to "Plein écran", "changeSub" to "Changer d'abonnement",
         "expiresIn" to "L'abonnement expire dans", "days" to "jours", "subscription" to "Abonnement", "next" to "Ensuite", "hintMenu" to "Favoris",
-        "playing" to "En lecture", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
+        "playing" to "En lecture", "intro" to "Intro au démarrage", "on" to "Oui", "off" to "Non", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
     )
     private val map = when (lang) { "sq" -> sq; "fr" -> fr; else -> en }
     operator fun get(k: String) = map[k] ?: en[k] ?: k
