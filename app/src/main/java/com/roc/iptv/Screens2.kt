@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -141,7 +143,11 @@ private fun GlassPill(text: String, icon: androidx.compose.ui.graphics.vector.Im
 }
 
 /** a line like "#### PRIME RAW ####" is only a title inside the list, not a channel */
-private fun isHeader(it: Item) = it.name.trim().let { n -> n.startsWith("#") || n.startsWith("===") || n.startsWith("---") || n.startsWith("★★") }
+/** a line like "#### PRIME RAW ####" or "•★–|AL| DOKUMENTAR |AL|–★•" is a title inside the list, not a channel */
+fun isHeader(it: Item) = it.name.trim().let { n ->
+    n.startsWith("#") || n.startsWith("==") || n.startsWith("--") || n.startsWith("★") || n.startsWith("•") || n.startsWith("*") ||
+        n.startsWith("~") || n.startsWith("▬") || n.startsWith("◆") || n.contains("★") || n.contains("###")
+}
 
 @Composable
 fun LiveScreen(a: AppState) {
@@ -616,8 +622,8 @@ fun PlayerScreen(a: AppState) {
     ) {
         Video(a, Modifier.fillMaxSize())
         PlayerBadges(a)
-        if (showList) ChannelPanel(a, Modifier.align(Alignment.CenterStart)) { ch ->
-            a.playItem(ch, a.zapList, fullScreen = false)
+        if (showList) ChannelPanel(a, Modifier.align(Alignment.CenterStart)) { ch, list ->
+            a.playItem(ch, list, fullScreen = false)
             showList = false
             runCatching { focus.requestFocus() }
         }
@@ -730,33 +736,93 @@ fun SearchScreen(a: AppState) {
 }
 
 
-/** the channel list over the picture (OK in full screen): pick a channel with the remote */
+/**
+ * The channel list over the picture (OK in full screen): pick a channel with the remote.
+ * ▶ (right) opens the categories / countries next to it, ◀ goes back to the channels.
+ */
 @Composable
-private fun ChannelPanel(a: AppState, modifier: Modifier, onPick: (Item) -> Unit) {
-    val l = a.zapList
-    val cur = l.indexOfFirst { it.id == a.nowItem?.id }.coerceAtLeast(0)
+private fun ChannelPanel(a: AppState, modifier: Modifier, onPick: (Item, List<Item>) -> Unit) {
+    val src = a.source
+    var list by remember { mutableStateOf(a.zapList.filterNot(::isHeader)) }
+    var title by remember { mutableStateOf(L["hintLr"]) }
+    var cats by remember { mutableStateOf<List<Category>>(emptyList()) }
+    var showCats by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val cur = list.indexOfFirst { it.id == a.nowItem?.id }
     val st = rememberLazyListState((cur - 4).coerceAtLeast(0))
-    val ff = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(50); runCatching { ff.requestFocus() } }
-    Column(
-        modifier.padding(start = 16.dp).width(340.dp).fillMaxHeight().padding(vertical = 16.dp)
-            .clip(RoundedCornerShape(16.dp)).background(Color(0xE6120E24)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(vertical = 8.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(L["channels"], 14, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            T("${cur + 1} / ${l.size}", 11, Color(0x99FFFFFF))
-        }
-        LazyColumn(state = st) {
-            itemsIndexed(l, key = { i, it -> it.id + "#" + i }) { i, it ->
-                val on = it.id == a.nowItem?.id
-                TvRow(if (i == cur) Modifier.focusRequester(ff) else Modifier, selected = on, height = 40.dp, onClick = { onPick(it) }) { f ->
-                    T((if (it.number > 0) it.number else i + 1).toString(), 11, Color(0x99FFFFFF), modifier = Modifier.width(36.dp))
-                    Box(Modifier.size(34.dp, 24.dp), contentAlignment = Alignment.Center) {
-                        if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    val chFocus = remember { FocusRequester() }
+    val catFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(50); runCatching { chFocus.requestFocus() } }
+    LaunchedEffect(Unit) {
+        val c = runCatching { src?.categories(Section.LIVE).orEmpty() }.getOrDefault(emptyList())
+        cats = listOf(Category("__all", L["all"]), Category("__fav", L["fav"])) + c
+    }
+    LaunchedEffect(showCats) { if (showCats) { delay(60); runCatching { catFocus.requestFocus() } } }
+    Row(modifier.padding(start = 16.dp).fillMaxHeight().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        /* ---- channels */
+        Column(
+            Modifier.width(330.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xE6120E24))
+                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(vertical = 8.dp)
+                .onPreviewKeyEvent { k ->
+                    if (k.type == KeyEventType.KeyDown && !showCats && k.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { showCats = true; true } else false
+                },
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(title, 14, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                T((if (cur >= 0) "${cur + 1} / " else "") + list.size, 11, Color(0x99FFFFFF))
+            }
+            T("▶  " + L["hintUp"], 10, Color(0x80FFFFFF), modifier = Modifier.padding(start = 14.dp, bottom = 4.dp))
+            if (loading) Busy()
+            else if (list.isEmpty()) T(L["noResults"], 12, Color(0x99FFFFFF), modifier = Modifier.padding(14.dp))
+            else LazyColumn(state = st) {
+                itemsIndexed(list, key = { i, it -> it.id + "#" + i }) { i, it ->
+                    val on = it.id == a.nowItem?.id
+                    TvRow(if (i == cur.coerceAtLeast(0)) Modifier.focusRequester(chFocus) else Modifier, selected = on, height = 40.dp, onClick = { onPick(it, list) }) { f ->
+                        T((if (it.number > 0) it.number else i + 1).toString(), 11, Color(0x99FFFFFF), modifier = Modifier.width(40.dp))
+                        Box(Modifier.size(34.dp, 24.dp), contentAlignment = Alignment.Center) {
+                            if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        T(it.name, 12, if (on) C.gold else Color.White, if (f) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                        if (on) LiveDot()
                     }
-                    Spacer(Modifier.width(8.dp))
-                    T(it.name, 12, if (on) C.gold else Color.White, if (f) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
-                    if (on) LiveDot()
+                }
+            }
+        }
+        /* ---- categories / countries */
+        if (showCats) Column(
+            Modifier.width(260.dp).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xE6120E24))
+                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(vertical = 8.dp)
+                .onPreviewKeyEvent { k ->
+                    if (k.type == KeyEventType.KeyDown && k.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                        showCats = false; scope.launch { delay(40); runCatching { chFocus.requestFocus() } }; true
+                    } else false
+                },
+        ) {
+            T(L["hintUp"], 14, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            if (cats.isEmpty()) Busy()
+            LazyColumn {
+                itemsIndexed(cats, key = { _, c -> c.id }) { i, c ->
+                    TvRow(if (i == 0) Modifier.focusRequester(catFocus) else Modifier, selected = c.name == title, height = 36.dp, onClick = {
+                        showCats = false
+                        title = c.name
+                        loading = true
+                        scope.launch {
+                            val p = a.active
+                            list = when (c.id) {
+                                "__all" -> runCatching { src?.items(Section.LIVE, null).orEmpty() }.getOrDefault(emptyList())
+                                "__fav" -> p?.let { a.store.favorites(it.id).filter { x -> x.section == Section.LIVE } }.orEmpty()
+                                else -> runCatching { src?.items(Section.LIVE, c.id).orEmpty() }.getOrDefault(emptyList())
+                            }.filterNot(::isHeader)
+                            loading = false
+                            runCatching { st.scrollToItem(0) }
+                            delay(60); runCatching { chFocus.requestFocus() }
+                        }
+                    }) { f ->
+                        T(c.name, 12, if (f) Color.White else Color(0xD9FFFFFF), if (f) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                        if (c.count > 0) T(c.count.toString(), 10, Color(0x80FFFFFF))
+                    }
                 }
             }
         }
