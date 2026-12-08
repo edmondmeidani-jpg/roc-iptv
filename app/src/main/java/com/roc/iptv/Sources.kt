@@ -34,7 +34,10 @@ interface Source {
 
 object Sources {
     private val cache = HashMap<String, Source>()
-    fun of(p: Playlist, mac: String): Source = cache.getOrPut(p.id + p.url + p.user + p.mac) {
+    private fun key(p: Playlist) = p.id + p.url + p.user + p.mac
+    /** forgets the loaded lists of a subscription, so they are asked again from the server */
+    fun drop(p: Playlist) { cache.remove(key(p)) }
+    fun of(p: Playlist, mac: String): Source = cache.getOrPut(key(p)) {
         when (p.kind) {
             Kind.XTREAM -> XtreamSource(p.url, p.user, p.pass)
             Kind.MAC -> StalkerSource(p.url, p.mac.ifBlank { mac })

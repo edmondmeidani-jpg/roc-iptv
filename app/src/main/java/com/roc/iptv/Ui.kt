@@ -55,18 +55,6 @@ object C {
     val live = Color(0xFFFF3D6E)
 }
 
-/** Background of every screen (like the design: dark blue top-left to plum bottom-right). */
-@Composable
-fun RocBackground(content: @Composable BoxScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(C.bgTop, C.bgMid, C.bgEnd), start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)),
-        ),
-        content = content,
-    )
-}
-
 /** One line of a list (category, channel …): lighter and outlined when the remote is on it. */
 @Composable
 fun TvRow(
@@ -109,16 +97,14 @@ fun Pill(text: String, modifier: Modifier = Modifier, strong: Boolean = true, on
 fun T(s: String, size: Int = 13, color: Color = C.text, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = 1) =
     Text(s, modifier = modifier, color = color, fontSize = size.sp, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
-/** The Roc logo (letters with the brand gradient). */
+/** The Roc logo (the play mark of the app icon + name). */
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF22E1FF), Color(0xFF7A5CFF), Color(0xFFFF4FB8)))), contentAlignment = Alignment.Center) {
-            Text("R", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-        }
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_mark), null, Modifier.size(30.dp))
         Spacer(Modifier.width(7.dp))
         Text("ROC", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-        Text(" IPTV", color = C.dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(" IPTV", color = C.gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -139,6 +125,10 @@ object L {
         "welcome" to "Mirë se vjen në Roc IPTV", "onlyPlayer" to "Roc IPTV është vetëm player: shto abonimin tënd.", "checking" to "Po kontrollohet…",
         "loginFail" to "Abonimi nuk u hap. Kontrollo të dhënat.", "continue" to "Vazhdo shikimin", "channels" to "kanale", "items" to "tituj", "noResults" to "Asnjë rezultat",
         "archive" to "Arkivi", "now" to "Tani",
+        "morning" to "Mirëmëngjes", "day" to "Mirëdita", "evening" to "Mirëmbrëma", "fullScreen" to "Ekran i plotë", "changeSub" to "Ndrysho abonimin",
+        "expiresIn" to "Abonimi skadon pas", "days" to "ditë", "subscription" to "Abonimi", "next" to "Më pas", "liveTv" to "Live TV",
+        "hintOk" to "Luaj / ekran i plotë", "hintLr" to "Kanalet", "hintUp" to "Kategoritë", "hintMenu" to "Të preferuarat", "catchupDays" to "CATCH UP %d DITË",
+        "playing" to "Duke luajtur", "pastShows" to "Programet e kaluara", "refreshing" to "Po rifreskohet…",
     )
     private val en = mapOf(
         "home" to "Home", "live" to "Live", "movies" to "Movies", "series" to "Series", "search" to "Search…", "recent" to "Recently Viewed",
@@ -151,12 +141,19 @@ object L {
         "welcome" to "Welcome to Roc IPTV", "onlyPlayer" to "Roc IPTV is only a player: add your own subscription.", "checking" to "Checking…",
         "loginFail" to "The subscription did not open. Check the details.", "continue" to "Continue watching", "channels" to "channels", "items" to "titles", "noResults" to "No results",
         "archive" to "Archive", "now" to "Now",
+        "morning" to "Good morning", "day" to "Good afternoon", "evening" to "Good evening", "fullScreen" to "Full screen", "changeSub" to "Change playlist",
+        "expiresIn" to "Subscription expires in", "days" to "days", "subscription" to "Playlist", "next" to "Next", "liveTv" to "Live TV",
+        "hintOk" to "Play / full screen", "hintLr" to "Channels", "hintUp" to "Categories", "hintMenu" to "Favorites", "catchupDays" to "CATCH UP %d DAYS",
+        "playing" to "Playing", "pastShows" to "Past programmes", "refreshing" to "Refreshing…",
     )
     private val fr = en + mapOf(
         "home" to "Accueil", "movies" to "Films", "series" to "Séries", "search" to "Rechercher…", "recent" to "Vus récemment", "all" to "Tous",
         "fav" to "Favoris", "addFav" to "Ajouter aux favoris", "remFav" to "Retirer des favoris", "loading" to "Chargement…", "play" to "Lire",
         "resume" to "Reprendre", "season" to "Saison", "settings" to "Paramètres", "add" to "Ajouter un abonnement", "save" to "Enregistrer",
         "retry" to "Réessayer", "back" to "Retour", "continue" to "Continuer", "noResults" to "Aucun résultat", "now" to "Maintenant",
+        "morning" to "Bonjour", "day" to "Bonjour", "evening" to "Bonsoir", "fullScreen" to "Plein écran", "changeSub" to "Changer d'abonnement",
+        "expiresIn" to "L'abonnement expire dans", "days" to "jours", "subscription" to "Abonnement", "next" to "Ensuite", "hintMenu" to "Favoris",
+        "playing" to "En lecture", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
     )
     private val map = when (lang) { "sq" -> sq; "fr" -> fr; else -> en }
     operator fun get(k: String) = map[k] ?: en[k] ?: k

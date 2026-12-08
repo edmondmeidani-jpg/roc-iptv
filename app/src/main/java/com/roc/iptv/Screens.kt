@@ -98,54 +98,78 @@ fun TopBar(a: AppState, current: Screen) {
 @Composable
 private fun Text2(s: String, color: Color, w: FontWeight, m: Modifier) = androidx.compose.material3.Text(s, m, color = color, fontSize = 15.sp, fontWeight = w)
 
-/* ======================================================================= Home */
+/* ======================================================================= Home: 4 big 3D orbs */
 @Composable
 fun HomeScreen(a: AppState) {
     val p = a.active ?: return
-    var counts by remember(p.id) { mutableStateOf(Triple(-1, -1, -1)) }
     var err by remember(p.id) { mutableStateOf<String?>(null) }
-    val recent = remember(p.id, a.screen) { a.store.recent(p.id) }
+    var busy by remember { mutableStateOf(false) }
+    val now = rememberNow()
     val first = remember { FocusRequester() }
-    LaunchedEffect(p.id) {
-        runCatching { first.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(p.id, a.reloadTick) {
         val src = a.source ?: return@LaunchedEffect
-        try {
-            a.expiry = src.login()
-            val live = src.items(Section.LIVE, null).size
-            counts = Triple(live, -1, -1)
-        } catch (e: Exception) { err = L["loginFail"] + " (" + (e.message ?: "") + ")" }
+        busy = true; err = null
+        try { a.expiry = src.login() } catch (e: Exception) { err = L["loginFail"] + " (" + (e.message ?: "") + ")" }
+        busy = false
     }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(a, Screen.HOME)
-        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                T(p.name, 22, weight = FontWeight.Bold)
-                Spacer(Modifier.width(12.dp))
-                if (a.expiry.isNotBlank()) T(L["expires"] + ": " + a.expiry, 13, C.dim)
+    Box(Modifier.fillMaxSize()) {
+        /* ---- top line */
+        Row(Modifier.fillMaxWidth().padding(start = 44.dp, end = 44.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(84.dp))
+            Spacer(Modifier.width(26.dp))
+            Column(Modifier.width(300.dp).height(84.dp).glass(RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                T(Dates.day(now), 14, weight = FontWeight.SemiBold)
+                T(Dates.greeting(now) + (if (busy) " · " + L["refreshing"] else ""), 12, Color(0x99FFFFFF))
+                Spacer(Modifier.weight(1f))
+                T(Dates.time(now), 26, weight = FontWeight.Light)
             }
-            err?.let { Spacer(Modifier.height(6.dp)); T(it, 13, C.live, lines = 2) }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                HomeTile("📺", L["live"], if (counts.first >= 0) "${counts.first} ${L["channels"]}" else "", Brush.linearGradient(listOf(Color(0xFF3A3FA8), Color(0xFF7A3FC8))), Modifier.weight(1f).focusRequester(first)) { a.go(Screen.LIVE) }
-                HomeTile("🎬", L["movies"], "", Brush.linearGradient(listOf(Color(0xFF7A2E8E), Color(0xFFC0407A))), Modifier.weight(1f)) { a.go(Screen.MOVIES) }
-                HomeTile("🎞", L["series"], "", Brush.linearGradient(listOf(Color(0xFF2E5E9E), Color(0xFF3FA0C8))), Modifier.weight(1f)) { a.go(Screen.SERIES) }
-            }
-            if (recent.isNotEmpty()) {
-                Spacer(Modifier.height(22.dp))
-                T(L["continue"], 15, C.dim, FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(recent.take(15), key = { it.section.name + it.id }) { it ->
-                        SmallCard(it) {
-                            when (it.section) {
-                                Section.LIVE -> a.playItem(it)
-                                else -> { a.detail = it; a.go(Screen.DETAIL) }
-                            }
-                        }
-                    }
+            Spacer(Modifier.width(28.dp))
+            val days = Dates.daysLeft(a.expiry)
+            if (a.expiry.isNotBlank()) Column(Modifier.width(220.dp)) {
+                T(L["expiresIn"], 12, Color(0xB3FFFFFF))
+                Spacer(Modifier.height(9.dp))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1FFFFFFF))) {
+                    Box(Modifier.fillMaxWidth(((days ?: 365).toFloat() / 365f).coerceIn(0.03f, 1f)).fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF22E1FF), Color(0xFF9B5CFF), Color(0xFFFF4FB8)))))
                 }
+                Spacer(Modifier.height(8.dp))
+                T(if (days != null) "$days ${L["days"]}" else a.expiry, 15, weight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
             }
+            Spacer(Modifier.weight(1f))
+            SmallOrb(Ico.user) { a.go(Screen.SETTINGS) }
+            Spacer(Modifier.width(14.dp))
+            SmallOrb(Ico.refresh) { a.refresh() }
+            Spacer(Modifier.width(14.dp))
+            SmallOrb(Ico.search) { a.go(Screen.SEARCH) }
         }
+        /* ---- the 4 big orbs */
+        Row(Modifier.align(Alignment.Center).padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(64.dp)) {
+            BigOrb(L["liveTv"], Ico.tv, Modifier.focusRequester(first)) { a.openLive() }
+            BigOrb(L["movies"], Ico.film) { a.go(Screen.MOVIES) }
+            BigOrb(L["series"], Ico.reel) { a.go(Screen.SERIES) }
+            BigOrb(L["catchup"], Ico.replay) { a.openLive(CATCHUP) }
+        }
+        err?.let { T(it, 13, C.live, lines = 2, modifier = Modifier.align(Alignment.Center).padding(top = 330.dp)) }
+        /* ---- bottom */
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 44.dp, bottom = 34.dp).glass(RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 12.dp)) {
+            InfoLine("MAC", a.store.deviceMac)
+            InfoLine(L["subscription"], p.name)
+            if (a.expiry.isNotBlank()) InfoLine(L["expires"], a.expiry)
+        }
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            OrbPill(L["fav"], Ico.heart) { a.openLive(FAVS) }
+            OrbPill(L["changeSub"], Ico.list) { a.go(Screen.SETTINGS) }
+            OrbPill(L["settings"], Ico.gear) { a.go(Screen.SETTINGS) }
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(k: String, v: String) {
+    Row(Modifier.padding(vertical = 2.dp)) {
+        T(k, 12, Color(0x99FFFFFF), modifier = Modifier.width(92.dp))
+        T(v, 12, weight = FontWeight.SemiBold)
     }
 }
 

@@ -28,8 +28,18 @@ class AppState(ctx: Context) {
     var nowTitle by mutableStateOf("")
     var expiry by mutableStateOf("")
     var favVersion by mutableStateOf(0)
+    /** grows each time the lists are asked again from the server */
+    var reloadTick by mutableStateOf(0)
+    /** category the Live page opens on (e.g. favourites, catch-up) */
+    var liveStartCat by mutableStateOf<String?>(null)
 
-    val source: Source? get() = active?.let { Sources.of(it, store.deviceMac) }
+    fun refresh() {
+        active?.let { Sources.drop(it) }
+        reloadTick++
+    }
+    fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
+
+    val source: Source? get() { reloadTick; return active?.let { Sources.of(it, store.deviceMac) } }
 
     fun go(s: Screen) {
         if (s != screen) { back.add(screen); screen = s }
