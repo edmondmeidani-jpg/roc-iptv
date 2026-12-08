@@ -146,9 +146,10 @@ fun HomeScreen(a: AppState) {
         }
         /* ---- the 4 big orbs */
         Row(Modifier.align(Alignment.Center).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(70.dp)) {
-            BigOrb(L["liveTv"], Ico.tv, Modifier.focusRequester(first)) { a.openLive() }
-            BigOrb(L["movies"], Ico.film) { a.go(Screen.MOVIES) }
-            BigOrb(L["series"], Ico.reel) { a.go(Screen.SERIES) }
+            fun n(sec: Section, w: String) = a.counts[sec]?.let { String.format(java.util.Locale.FRANCE, "%,d", it).replace('\u202F', ' ').replace('\u00A0', ' ') + " " + L[w] } ?: ""
+            BigOrb(L["liveTv"], Ico.tv, Modifier.focusRequester(first), n(Section.LIVE, "nChannels")) { a.openLive() }
+            BigOrb(L["movies"], Ico.film, sub = n(Section.MOVIES, "nMovies")) { a.go(Screen.MOVIES) }
+            BigOrb(L["series"], Ico.reel, sub = n(Section.SERIES, "nSeries")) { a.go(Screen.SERIES) }
             BigOrb(L["catchup"], Ico.replay) { a.openLive(CATCHUP) }
         }
         err?.let { T(it, 13, C.live, lines = 2, modifier = Modifier.align(Alignment.Center).padding(top = 330.dp)) }

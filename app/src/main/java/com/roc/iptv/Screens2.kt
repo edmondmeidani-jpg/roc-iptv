@@ -417,7 +417,9 @@ fun VodScreen(a: AppState, section: Section) {
     var err by remember(p.id, section) { mutableStateOf<String?>(null) }
     val catFocus = remember { FocusRequester() }
     LaunchedEffect(p.id, section) {
-        cats = try { src.categories(section) } catch (e: Exception) { err = e.message; emptyList() }
+        val c = try { src.categories(section) } catch (e: Exception) { err = e.message; emptyList() }
+        if (cat == ALL && c.isNotEmpty()) cat = c.first().id
+        cats = c
         runCatching { catFocus.requestFocus() }
     }
     LaunchedEffect(cat, cats, a.favVersion) {

@@ -158,7 +158,7 @@ fun Orb(size: Dp, icon: ImageVector, focused: Boolean, accent: Boolean = false, 
 
 /** big round button of the home page with its name under it */
 @Composable
-fun BigOrb(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BigOrb(label: String, icon: ImageVector, modifier: Modifier = Modifier, sub: String = "", onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Column(
         modifier.onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
@@ -168,6 +168,8 @@ fun BigOrb(label: String, icon: ImageVector, modifier: Modifier = Modifier, onCl
         Spacer(Modifier.height(if (f) 22.dp else 16.dp))
         Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
             style = TextStyle(shadow = Shadow(if (f) Color(0xE6AA78FF) else Color(0x80000000), blurRadius = if (f) 18f else 8f)))
+        Spacer(Modifier.height(3.dp))
+        Text(sub.ifBlank { " " }, color = Color(0xB3FFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

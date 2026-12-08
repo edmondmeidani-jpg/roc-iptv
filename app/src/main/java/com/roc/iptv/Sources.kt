@@ -31,6 +31,8 @@ interface Source {
     suspend fun epg(item: Item): List<Epg> = emptyList()
     suspend fun catchup(item: Item, e: Epg): List<String> = emptyList()
     fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.UA)
+    /** how many channels / films / series there are */
+    suspend fun count(section: Section): Int? = runCatching { items(section, null).size }.getOrNull()
 }
 
 object Sources {
@@ -102,6 +104,11 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
     override suspend fun categories(section: Section): List<Category> {
         fallback?.let { return it.categories(section) }
         val action = when (section) { Section.LIVE -> "get_live_categories"; Section.MOVIES -> "get_vod_categories"; Section.SERIES -> "get_series_categories" }
+        // films and series: the categories at once, the (big) whole list keeps loading behind
+        if (section != Section.LIVE && all[section] == null && !Disk.has("$keyBase|$section")) {
+            bg.launch { runCatching { loadAll(section) } }
+            return rawCats(section, action)
+        }
         // the list and the categories are asked at the same time
         val (items, raw) = kotlinx.coroutines.coroutineScope {
             val i = async { loadAll(section) }
@@ -128,18 +135,18 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
         f
     }
 
-    private suspend fun fetchAll(section: Section): List<Item> = withContext(Dispatchers.Default) {
+    private suspend fun fetchAll(section: Section, extra: String = ""): List<Item> = withContext(Dispatchers.Default) {
         when (section) {
-            Section.LIVE -> arr("get_live_streams").objects().mapIndexed { i, o ->
+            Section.LIVE -> arr("get_live_streams", extra).objects().mapIndexed { i, o ->
                 Item(o.optString("stream_id"), o.optString("name"), Section.LIVE, o.optString("category_id"), o.optString("stream_icon"),
                     o.optInt("num", i + 1), epgId = o.optString("epg_channel_id"),
                     archiveDays = if (o.optInt("tv_archive") == 1) o.optInt("tv_archive_duration", 1) else 0)
             }
-            Section.MOVIES -> arr("get_vod_streams").objects().map { o ->
+            Section.MOVIES -> arr("get_vod_streams", extra).objects().map { o ->
                 Item(o.optString("stream_id"), o.optString("name"), Section.MOVIES, o.optString("category_id"), o.optString("stream_icon"),
                     ext = o.optString("container_extension", "mp4"), rating = o.optString("rating"), year = o.optString("year"))
             }
-            Section.SERIES -> arr("get_series").objects().map { o ->
+            Section.SERIES -> arr("get_series", extra).objects().map { o ->
                 Item(o.optString("series_id"), o.optString("name"), Section.SERIES, o.optString("category_id"), o.optString("cover"),
                     rating = o.optString("rating"), plot = o.optString("plot"), year = o.optString("releaseDate").take(4))
             }
@@ -164,6 +171,12 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
 
     override suspend fun items(section: Section, categoryId: String?): List<Item> {
         fallback?.let { return it.items(section, categoryId) }
+        // first time, nothing kept yet: one category comes straight from the server (much faster than the whole list),
+        // and the whole list is loaded quietly behind
+        if (categoryId != null && all[section] == null && !Disk.has("$keyBase|$section")) {
+            bg.launch { runCatching { loadAll(section) } }
+            return runCatching { fetchAll(section, "&category_id=" + Net.enc(categoryId)) }.getOrElse { loadAll(section).filter { it.categoryId == categoryId } }
+        }
         val l = loadAll(section)
         return if (categoryId == null) l else l.filter { it.categoryId == categoryId }
     }
@@ -299,14 +312,18 @@ class M3uSource(private val url: String) : Source {
 
 /* ======================================================================= MAC portal (Stalker / Ministra) */
 class StalkerSource(url: String, private val mac: String) : Source {
-    private val root: String
-    private val endpoints: List<String>
-    init {
-        var u = url.trim().trimEnd('/')
-        if (!u.startsWith("http")) u = "http://$u"
-        u = u.substringBefore("/c/").removeSuffix("/c").substringBefore("/portal.php").substringBefore("/server/load.php").removeSuffix("/stalker_portal")
-        root = u
-        endpoints = listOf("$u/portal.php", "$u/server/load.php", "$u/stalker_portal/server/load.php")
+    private val root: String = url.trim().let { if (it.startsWith("http")) it else "http://$it" }.trimEnd('/')
+    /** the portal addresses a MAG box tries, in this order */
+    private val endpoints: List<String> = run {
+        val origin = Regex("^(https?://[^/]+)").find(root)?.value ?: root
+        val list = ArrayList<String>()
+        if (root.contains("stalker_portal")) list += root.substringBefore("stalker_portal") + "stalker_portal/server/load.php"
+        if (root.endsWith(".php")) list += root
+        list += root.removeSuffix("/c") + "/portal.php"
+        list += "$origin/portal.php"
+        list += "$origin/stalker_portal/server/load.php"
+        list += "$origin/c/portal.php"
+        list.distinct()
     }
     @Volatile private var endpoint: String? = null
     @Volatile private var token = ""
@@ -327,13 +344,13 @@ class StalkerSource(url: String, private val mac: String) : Source {
             "User-Agent" to ua,
             "X-User-Agent" to "Model: MAG250; Link: WiFi",
             "Cookie" to "mac=${Net.enc(mac)}; stb_lang=en; timezone=${Net.enc(TimeZone.getDefault().id)}",
-            "Referer" to "$root/c/",
+            "Referer" to "$root/",
         )
         if (token.isNotEmpty()) h["Authorization"] = "Bearer $token"
         return h
     }
     /** to the stream server only the box name and the mac cookie, like a MAG box */
-    override fun playHeaders() = mapOf("User-Agent" to ua, "Cookie" to "mac=${Net.enc(mac)}; stb_lang=en; timezone=${Net.enc(TimeZone.getDefault().id)}")
+    override fun playHeaders() = headers() - "Authorization"
 
     private suspend fun ensureAuth() = auth.withLock {
         if (endpoint != null && token.isNotEmpty()) return@withLock
@@ -341,7 +358,7 @@ class StalkerSource(url: String, private val mac: String) : Source {
         for (e in listOfNotNull(endpoint) + endpoints) {
             try {
                 token = ""
-                val t = Net.get("$e?type=stb&action=handshake&token=&prehash=0&JsHttpRequest=1-xml", headers())
+                val t = Net.get("$e?type=stb&action=handshake&token=&JsHttpRequest=1-xml", headers())
                 val tk = runCatching { JSONObject(t).optJSONObject("js")?.optString("token") }.getOrNull()
                 if (tk.isNullOrBlank()) continue
                 token = tk; endpoint = e
@@ -359,13 +376,19 @@ class StalkerSource(url: String, private val mac: String) : Source {
     private suspend fun call(q: String): JSONObject {
         ensureAuth()
         startWatchdog()
-        val ep = endpoint!!
-        var t = Net.get("$ep?$q&JsHttpRequest=1-xml", headers())
-        if (t.contains("Authorization failed", true)) {
-            token = ""; ensureAuth()
-            t = Net.get("$endpoint?$q&JsHttpRequest=1-xml", headers())
-        }
-        return runCatching { JSONObject(t) }.getOrElse { JSONObject() }
+        val txt = runCatching { Net.get("$endpoint?$q&JsHttpRequest=1-xml", headers()) }.getOrNull()
+        // the session ends after a while: then the answer is "Authorization failed", an error or no "js" at all
+        val ok = txt != null && !txt.contains("Authorization failed", true) && runCatching { JSONObject(txt).has("js") }.getOrDefault(false)
+        if (ok) return JSONObject(txt!!)
+        token = ""
+        ensureAuth()
+        return runCatching { JSONObject(Net.get("$endpoint?$q&JsHttpRequest=1-xml", headers())) }.getOrElse { JSONObject() }
+    }
+
+    override suspend fun count(section: Section): Int? {
+        if (section == Section.LIVE) return loadLive().count { !it.name.trim().startsWith("#") }
+        val type = if (section == Section.MOVIES) "vod" else "series"
+        return call("type=$type&action=get_ordered_list&category=*&sortby=added&p=1").optJSONObject("js")?.optInt("total_items", -1)?.takeIf { it >= 0 }
     }
 
     /** like a MAG box: tell the portal every minute that the box is on, so the session and its links stay valid */
@@ -428,8 +451,8 @@ class StalkerSource(url: String, private val mac: String) : Source {
             tmpLink[o.optString("id")] = tmp
             Item(o.optString("id"), o.optString("name"), Section.LIVE, o.optString("tv_genre_id"), o.optString("logo"),
                 o.optInt("number"), cmd = o.optString("cmd"), ext = if (tmp) "tmp" else "direct",
-                archiveDays = if (on("tv_archive")) o.optInt("tv_archive_duration", 1).coerceAtLeast(1) else 0)
-        }
+                archiveDays = if (on("tv_archive")) o.optInt("tv_archive_duration", 168).let { d -> if (d > 30) d / 24 else d }.coerceIn(1, 30) else 0)
+        }.sortedBy { if (it.number > 0) it.number else Int.MAX_VALUE }
     }
 
     /** one request at a time; the kept list opens at once and a fresh one is asked quietly */
@@ -454,20 +477,25 @@ class StalkerSource(url: String, private val mac: String) : Source {
         else -> {
             val type = if (section == Section.MOVIES) "vod" else "series"
             val cat = categoryId ?: "*"
-            val out = ArrayList<Item>()
-            var page = 1
-            while (page <= 15) {
-                val js = call("type=$type&action=get_ordered_list&category=$cat&genre=$cat&sortby=added&p=$page").optJSONObject("js") ?: break
-                val d = js.optJSONArray("data").objects()
-                d.forEach { o ->
-                    out += Item(o.optString("id"), o.optString("name"), section, cat, o.optString("screenshot_uri"), cmd = o.optString("cmd"),
-                        rating = o.optString("rating_imdb"), year = o.optString("year"), plot = o.optString("description"))
+            fun conv(o: JSONObject) = Item(o.optString("id"), o.optString("name"), section, cat, o.optString("screenshot_uri"), cmd = o.optString("cmd"),
+                rating = o.optString("rating_imdb"), year = o.optString("year"), plot = o.optString("description"))
+            fun q(page: Int) = "type=$type&action=get_ordered_list&category=${Net.enc(cat)}&genre=${Net.enc(cat)}&sortby=added&p=$page"
+            // the first page says how many there are; the next pages are asked all at the same time
+            val first = call(q(1)).optJSONObject("js")
+            if (first == null) emptyList() else {
+                val out = ArrayList<Item>()
+                first.optJSONArray("data").objects().forEach { out += conv(it) }
+                val total = first.optInt("total_items", 0)
+                val per = first.optInt("max_page_items", 14).coerceAtLeast(1)
+                val pages = minOf(10, (total + per - 1) / per)
+                if (pages > 1) {
+                    val rest = kotlinx.coroutines.coroutineScope {
+                        (2..pages).map { pg -> async { runCatching { call(q(pg)).optJSONObject("js")?.optJSONArray("data").objects() }.getOrDefault(emptyList()) } }.map { it.await() }
+                    }
+                    rest.forEach { l -> l.forEach { out += conv(it) } }
                 }
-                val total = js.optInt("total_items", 0)
-                if (d.isEmpty() || out.size >= total) break
-                page++
+                out
             }
-            out
         }
     }
 

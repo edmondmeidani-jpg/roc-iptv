@@ -30,12 +30,15 @@ class AppState(ctx: Context) {
     var nowTitle by mutableStateOf("")
     var expiry by mutableStateOf("")
     var favVersion by mutableStateOf(0)
+    /** how many channels, films, series (shown on the home page) */
+    val counts = androidx.compose.runtime.mutableStateMapOf<Section, Int>()
     /** grows each time the lists are asked again from the server */
     var reloadTick by mutableStateOf(0)
     /** category the Live page opens on (e.g. favourites, catch-up) */
     var liveStartCat by mutableStateOf<String?>(null)
 
     fun refresh() {
+        counts.clear()
         active?.let { Sources.drop(it) }
         reloadTick++
     }
@@ -45,9 +48,12 @@ class AppState(ctx: Context) {
         val src = source ?: return
         bg.launch {
             runCatching { src.categories(Section.LIVE) }
+            runCatching { src.count(Section.LIVE)?.let { counts[Section.LIVE] = it } }
             runCatching { src.categories(Section.MOVIES) }
             runCatching { src.categories(Section.SERIES) }
         }
+        bg.launch { runCatching { src.count(Section.MOVIES)?.let { counts[Section.MOVIES] = it } } }
+        bg.launch { runCatching { src.count(Section.SERIES)?.let { counts[Section.SERIES] = it } } }
     }
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 

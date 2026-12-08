@@ -55,5 +55,8 @@ object Disk {
         }.getOrNull()
     }
 
+    /** a kept list younger than a day exists */
+    fun has(key: String): Boolean = file(key)?.let { it.exists() && System.currentTimeMillis() - it.lastModified() < FRESH } ?: false
+
     fun clear() { dir?.listFiles()?.forEach { if (it.name.startsWith("l_")) it.delete() } }
 }
