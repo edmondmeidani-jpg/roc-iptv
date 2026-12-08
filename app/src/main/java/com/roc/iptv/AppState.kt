@@ -55,6 +55,31 @@ class AppState(ctx: Context) {
         bg.launch { runCatching { src.count(Section.MOVIES)?.let { counts[Section.MOVIES] = it } } }
         bg.launch { runCatching { src.count(Section.SERIES)?.let { counts[Section.SERIES] = it } } }
     }
+    /** licence of this TV (null = not known yet) */
+    var licence by mutableStateOf(store.licence)
+    val locked: Boolean get() = licence?.let { !it.ok && !(it.until > System.currentTimeMillis()) } ?: false
+
+    /** asks the cloud: is this TV allowed, and which playlists were added from the phone */
+    suspend fun syncCloud() {
+        val mac = store.deviceMac; val key = store.deviceKey
+        runCatching { Cloud.check(mac, key, BuildConfig.VERSION_NAME) }.onSuccess { licence = it; store.licence = it }
+        val remote = runCatching { Cloud.playlists(mac, key) }.getOrNull() ?: return
+        val local = store.playlists
+        val keep = local.filter { !it.id.startsWith("c") || remote.any { r -> r.id == it.id } }
+        val added = remote.filter { r -> local.none { it.id == r.id } }
+        val merged = keep.map { l -> remote.firstOrNull { it.id == l.id } ?: l } + added
+        if (merged != local) {
+            store.playlists = merged
+            playlists = merged
+            val pick = added.lastOrNull() ?: merged.firstOrNull { it.id == active?.id } ?: merged.firstOrNull()
+            if (pick?.id != active?.id || added.isNotEmpty()) {
+                active = pick; store.activeId = pick?.id ?: ""
+                reloadTick++
+            }
+            if (screen == Screen.SETUP && active != null) { back.clear(); screen = Screen.HOME }
+            if (active == null && screen != Screen.INTRO) { back.clear(); screen = Screen.SETUP }
+        }
+    }
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 
     val source: Source? get() { reloadTick; return active?.let { Sources.of(it, store.deviceMac) } }

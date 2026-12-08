@@ -123,7 +123,7 @@ object L {
         "morning" to "Mirëmëngjes", "day" to "Mirëdita", "evening" to "Mirëmbrëma", "fullScreen" to "Ekran i plotë", "changeSub" to "Ndrysho abonimin",
         "expiresIn" to "Abonimi skadon pas", "days" to "ditë", "subscription" to "Abonimi", "next" to "Më pas", "liveTv" to "Live TV",
         "hintOk" to "Luaj / ekran i plotë", "hintLr" to "Kanalet", "hintUp" to "Kategoritë", "hintMenu" to "Të preferuarat", "catchupDays" to "CATCH UP %d DITË",
-        "playing" to "Duke luajtur", "intro" to "Intro në hapje", "nChannels" to "kanale", "signal" to "Sinjali:", "sigGood" to "i fortë", "sigMid" to "mesatar", "sigLow" to "i dobët", "nMovies" to "filma", "nSeries" to "seriale", "on" to "Po", "off" to "Jo", "pastShows" to "Programet e kaluara", "refreshing" to "Po rifreskohet…",
+        "playing" to "Duke luajtur", "intro" to "Intro në hapje", "nChannels" to "kanale", "scanQr" to "Skano kodin me telefon për të shtuar abonimin nga telefoni.", "lockTitle" to "Periudha e provës mbaroi", "lockText" to "Ky TV nuk është aktivizuar. Jepi shitësit MAC-un më poshtë që ta aktivizojë.", "checkAgain" to "Kontrollo përsëri", "trialLeft" to "Provë falas: %d ditë", "activeUntil" to "Aktiv deri më %s", "signal" to "Sinjali:", "sigGood" to "i fortë", "sigMid" to "mesatar", "sigLow" to "i dobët", "nMovies" to "filma", "nSeries" to "seriale", "on" to "Po", "off" to "Jo", "pastShows" to "Programet e kaluara", "refreshing" to "Po rifreskohet…",
     )
     private val en = mapOf(
         "home" to "Home", "live" to "Live", "movies" to "Movies", "series" to "Series", "search" to "Search…", "recent" to "Recently Viewed",
@@ -139,7 +139,7 @@ object L {
         "morning" to "Good morning", "day" to "Good afternoon", "evening" to "Good evening", "fullScreen" to "Full screen", "changeSub" to "Change playlist",
         "expiresIn" to "Subscription expires in", "days" to "days", "subscription" to "Playlist", "next" to "Next", "liveTv" to "Live TV",
         "hintOk" to "Play / full screen", "hintLr" to "Channels", "hintUp" to "Categories", "hintMenu" to "Favorites", "catchupDays" to "CATCH UP %d DAYS",
-        "playing" to "Playing", "intro" to "Intro at start", "nChannels" to "channels", "signal" to "Signal:", "sigGood" to "strong", "sigMid" to "medium", "sigLow" to "weak", "nMovies" to "movies", "nSeries" to "series", "on" to "On", "off" to "Off", "pastShows" to "Past programmes", "refreshing" to "Refreshing…",
+        "playing" to "Playing", "intro" to "Intro at start", "nChannels" to "channels", "scanQr" to "Scan the code with your phone to add your playlist from the phone.", "lockTitle" to "The free trial has ended", "lockText" to "This TV is not activated. Give the MAC below to your seller to activate it.", "checkAgain" to "Check again", "trialLeft" to "Free trial: %d days", "activeUntil" to "Active until %s", "signal" to "Signal:", "sigGood" to "strong", "sigMid" to "medium", "sigLow" to "weak", "nMovies" to "movies", "nSeries" to "series", "on" to "On", "off" to "Off", "pastShows" to "Past programmes", "refreshing" to "Refreshing…",
     )
     private val fr = en + mapOf(
         "home" to "Accueil", "movies" to "Films", "series" to "Séries", "search" to "Rechercher…", "recent" to "Vus récemment", "all" to "Tous",
@@ -148,7 +148,7 @@ object L {
         "retry" to "Réessayer", "back" to "Retour", "continue" to "Continuer", "noResults" to "Aucun résultat", "now" to "Maintenant",
         "expires" to "Expire", "morning" to "Bonjour", "day" to "Bonjour", "evening" to "Bonsoir", "fullScreen" to "Plein écran", "changeSub" to "Changer d'abonnement",
         "expiresIn" to "L'abonnement expire dans", "days" to "jours", "subscription" to "Abonnement", "next" to "Ensuite", "hintMenu" to "Favoris",
-        "playing" to "En lecture", "intro" to "Intro au démarrage", "nChannels" to "chaînes", "signal" to "Signal :", "sigGood" to "fort", "sigMid" to "moyen", "sigLow" to "faible", "nMovies" to "films", "nSeries" to "séries", "on" to "Oui", "off" to "Non", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
+        "playing" to "En lecture", "intro" to "Intro au démarrage", "nChannels" to "chaînes", "scanQr" to "Scannez le code avec votre téléphone pour ajouter votre abonnement.", "lockTitle" to "L'essai gratuit est terminé", "lockText" to "Cette TV n'est pas activée. Donnez le MAC ci-dessous à votre revendeur pour l'activer.", "checkAgain" to "Vérifier à nouveau", "trialLeft" to "Essai gratuit : %d jours", "activeUntil" to "Actif jusqu'au %s", "checking" to "Vérification…", "signal" to "Signal :", "sigGood" to "fort", "sigMid" to "moyen", "sigLow" to "faible", "nMovies" to "films", "nSeries" to "séries", "on" to "Oui", "off" to "Non", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
     )
     private val map = when (lang) { "sq" -> sq; "fr" -> fr; else -> en }
     operator fun get(k: String) = map[k] ?: en[k] ?: k

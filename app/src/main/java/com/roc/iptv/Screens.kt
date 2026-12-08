@@ -46,11 +46,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun Root(a: AppState) {
+    LaunchedEffect(Unit) { a.syncCloud() }
     RocBackground {
+        if (a.locked && a.screen != Screen.INTRO) { LockScreen(a); return@RocBackground }
         when (a.screen) {
             Screen.INTRO -> IntroScreen(a)
             Screen.SETUP -> SetupScreen(a)
@@ -158,6 +161,7 @@ fun HomeScreen(a: AppState) {
             InfoLine("MAC", a.store.deviceMac)
             InfoLine(L["subscription"], p.name)
             if (a.expiry.isNotBlank()) InfoLine(L["expires"], a.expiry)
+            a.licence?.let { InfoLine("Roc IPTV", licenceText(it)) }
         }
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OrbPill(L["fav"], Ico.heart) { a.openLive(FAVS) }
@@ -240,15 +244,24 @@ fun SetupScreen(a: AppState) {
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Row(Modifier.fillMaxSize().padding(40.dp)) {
-        Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+    // playlists added from the phone (QR code) come in by themselves
+    LaunchedEffect(Unit) { while (true) { delay(5_000); a.syncCloud() } }
+    Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 26.dp)) {
+        Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.Top) {
             Logo()
-            Spacer(Modifier.height(18.dp))
-            T(L["welcome"], 28, weight = FontWeight.Bold, lines = 2)
-            Spacer(Modifier.height(8.dp))
-            T(L["onlyPlayer"], 15, C.dim, lines = 3)
-            Spacer(Modifier.height(20.dp))
-            T(L["deviceMac"] + ": " + a.store.deviceMac, 14, C.gold)
+            Spacer(Modifier.height(14.dp))
+            T(L["welcome"], 24, weight = FontWeight.Bold, lines = 2)
+            Spacer(Modifier.height(6.dp))
+            T(L["onlyPlayer"], 13, C.dim, lines = 3)
+            Spacer(Modifier.height(12.dp))
+            T(L["deviceMac"] + ": " + a.store.deviceMac, 13, C.gold)
+            a.licence?.let { T(licenceText(it), 12, C.dim) }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QrCode(Cloud.panelLink(a.store.deviceMac, a.store.deviceKey), 116.dp)
+                Spacer(Modifier.width(14.dp))
+                T(L["scanQr"], 12, Color(0xD9FFFFFF), lines = 4, modifier = Modifier.width(150.dp))
+            }
         }
         Column(Modifier.weight(0.58f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(C.panel).padding(22.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -346,6 +359,43 @@ fun SettingsScreen(a: AppState) {
                 T("Roc IPTV 1.0", 13, C.dim)
                 T(L["onlyPlayer"], 12, C.dim, lines = 2)
             }
+        }
+    }
+}
+
+
+fun licenceText(l: Licence): String =
+    if (l.trial) L["trialLeft"].replace("%d", l.daysLeft.toString())
+    else L["activeUntil"].replace("%s", java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US).format(java.util.Date(l.until)))
+
+/** the app is closed: trial over (or blocked) – the owner activates it from the panel */
+@Composable
+fun LockScreen(a: AppState) {
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { a.engine.stop() }
+    LaunchedEffect(Unit) { while (true) { delay(20_000); a.syncCloud() } }
+    Row(Modifier.fillMaxSize().padding(horizontal = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo_h), null, Modifier.height(46.dp))
+            Spacer(Modifier.height(22.dp))
+            T(L["lockTitle"], 26, weight = FontWeight.Bold, lines = 2)
+            Spacer(Modifier.height(8.dp))
+            T(L["lockText"], 14, C.dim, lines = 4)
+            Spacer(Modifier.height(16.dp))
+            T("MAC: " + a.store.deviceMac, 18, C.gold, FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            Pill(if (busy) L["checking"] else L["checkAgain"]) {
+                if (busy) return@Pill
+                busy = true
+                scope.launch { a.syncCloud(); busy = false }
+            }
+        }
+        Spacer(Modifier.width(30.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            QrCode(Cloud.panelLink(a.store.deviceMac, a.store.deviceKey), 170.dp)
+            Spacer(Modifier.height(10.dp))
+            T(L["scanQr"], 12, C.dim, lines = 3, modifier = Modifier.width(200.dp))
         }
     }
 }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.roc.iptv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.6.2"
+        versionCode = 15
+        versionName = "1.7.0"
     }
     buildTypes {
         release {
@@ -25,7 +25,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     lint { abortOnError = false; checkReleaseBuilds = false }
     testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.testLogging { showStandardStreams = true } } }
     packaging { resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/AL2.0", "META-INF/LGPL2.1") }
@@ -48,6 +48,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.zxing:core:3.5.3")
     // FFmpeg audio decoder (AC3, E-AC3, DTS, …) for boxes that cannot play these sounds themselves
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 

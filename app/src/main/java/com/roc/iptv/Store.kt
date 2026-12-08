@@ -6,6 +6,10 @@ import org.json.JSONArray
 
 /** What Roc IPTV keeps on the device: the subscriptions, the active one, favourites, recently watched, settings. */
 class Store(ctx: Context) {
+    private val app = ctx.applicationContext
+    /** stable for this TV (stays the same after a reinstall) */
+    private val hw: String get() = runCatching { android.provider.Settings.Secure.getString(app.contentResolver, android.provider.Settings.Secure.ANDROID_ID) }.getOrNull().orEmpty().ifBlank { prefs.getString("rnd", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("rnd", it).apply() } }
+    private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
     val prefs: SharedPreferences = ctx.getSharedPreferences("roc", Context.MODE_PRIVATE)
 
     var playlists: List<Playlist>
@@ -58,9 +62,17 @@ class Store(ctx: Context) {
     val deviceMac: String
         get() {
             prefs.getString("mac", null)?.let { return it }
-            val r = java.util.Random()
-            val m = "00:1A:79:" + (0 until 3).joinToString(":") { "%02X".format(r.nextInt(256)) }
+            val h = sha("roc-mac|$hw")
+            val m = "00:1A:79:" + (0 until 3).joinToString(":") { h.substring(it * 2, it * 2 + 2).uppercase() }
             prefs.edit().putString("mac", m).apply()
             return m
         }
+
+    /** secret of this TV for the cloud (QR code), never shown */
+    val deviceKey: String get() = sha("roc-key|$hw|" + deviceMac).take(32)
+
+    /** last licence answer, used when the internet is down */
+    var licence: Licence?
+        get() = prefs.getString("lic", null)?.split("|")?.takeIf { it.size == 4 }?.let { Licence(it[0] == "1", it[1] == "1", it[2].toIntOrNull() ?: 0, it[3].toLongOrNull() ?: 0) }
+        set(v) { prefs.edit().putString("lic", v?.let { (if (it.ok) "1" else "0") + "|" + (if (it.trial) "1" else "0") + "|" + it.daysLeft + "|" + it.until }).apply() }
 }

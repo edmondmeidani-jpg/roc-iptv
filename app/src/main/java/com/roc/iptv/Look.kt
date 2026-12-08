@@ -235,3 +235,23 @@ object Dates {
         return null
     }
 }
+
+
+/** QR code drawn in dark squares on a white card */
+@Composable
+fun QrCode(text: String, size: Dp, modifier: Modifier = Modifier) {
+    val m = remember(text) {
+        runCatching {
+            com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+                mapOf(com.google.zxing.EncodeHintType.MARGIN to 0, com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M))
+        }.getOrNull()
+    }
+    Box(modifier.size(size).clip(RoundedCornerShape(14.dp)).background(Color.White).padding(size * 0.06f)) {
+        if (m != null) Canvas(Modifier.fillMaxSize()) {
+            val n = m.width
+            val cell = this.size.minDimension / n
+            for (y in 0 until n) for (x in 0 until n) if (m.get(x, y))
+                drawRect(Color(0xFF140C2C), Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
+        }
+    }
+}
