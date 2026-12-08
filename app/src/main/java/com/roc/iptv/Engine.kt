@@ -60,22 +60,29 @@ class Engine(private val ctx: Context, private val store: Store) {
     private var tries: List<Pair<String, Int>> = emptyList()
     private var attempt = 0
     private var readyOnce = false
+    private var stall: kotlinx.coroutines.Job? = null
 
     val exo: ExoPlayer by lazy { build() }
 
     private fun build(): ExoPlayer {
-        val (min, max, start) = when (store.buffer) { 0 -> Triple(6_000, 30_000, 500); 2 -> Triple(25_000, 80_000, 2_500); else -> Triple(12_000, 50_000, 900) }
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(min, max, start, start * 2).setPrioritizeTimeOverSizeThresholds(true).build()
+        // enough picture kept ahead so a slow moment of the server does not stop the channel (big RAW / 4K streams too)
+        val (min, max, start) = when (store.buffer) { 0 -> Triple(12_000, 40_000, 1_000); 2 -> Triple(35_000, 100_000, 3_000); else -> Triple(25_000, 70_000, 1_500) }
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(min, max, start, start * 2)
+            .setTargetBufferBytes(48 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true).build()
         val renderers = DefaultRenderersFactory(ctx).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         return ExoPlayer.Builder(ctx, renderers).setLoadControl(load)
-            .experimentalSetDynamicSchedulingEnabled(true)
             .build().apply {
             playWhenReady = true
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     buffering = state == Player.STATE_BUFFERING
-                    if (state == Player.STATE_READY) { readyOnce = true; error = null; status = "" }
+                    if (state == Player.STATE_READY) { readyOnce = true; error = null; status = ""; stall?.cancel() }
+                    // a live channel that waits too long after playing: open it again (fresh address)
+                    if (state == Player.STATE_BUFFERING && readyOnce && current?.live == true) {
+                        stall?.cancel()
+                        stall = scope.launch { delay(10_000); if (exo.playbackState == Player.STATE_BUFFERING) next("stall") }
+                    }
                     if (state == Player.STATE_ENDED && current?.live == true) next("ended")
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
@@ -135,7 +142,8 @@ class Engine(private val ctx: Context, private val store: Store) {
                 way == 2 || path.endsWith(".m3u8") -> setMimeType(MimeTypes.APPLICATION_M3U8)
                 path.endsWith(".mpd") -> setMimeType(MimeTypes.APPLICATION_MPD)
             }
-            if (req.live) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(C.TIME_UNSET).build())
+            // live at normal speed: no speeding up / slowing down that makes the picture jerk
+            if (req.live) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
         }.build()
         exo.setMediaSource(msf.createMediaSource(mi))
         exo.prepare()

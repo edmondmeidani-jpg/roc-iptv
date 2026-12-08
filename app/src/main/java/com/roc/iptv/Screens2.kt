@@ -567,8 +567,10 @@ fun PlayerScreen(a: AppState) {
     var touch by remember { mutableStateOf(0) }
     var epg by remember { mutableStateOf<List<Epg>>(emptyList()) }
     var pos by remember { mutableStateOf(0L to 0L) }
+    var showList by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    androidx.activity.compose.BackHandler(enabled = showList) { showList = false; runCatching { focus.requestFocus() } }
     LaunchedEffect(touch) { overlay = true; delay(4_500); overlay = false }
     LaunchedEffect(a.nowItem?.id, live) {
         epg = emptyList()
@@ -583,14 +585,15 @@ fun PlayerScreen(a: AppState) {
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
             .onPreviewKeyEvent { k ->
-                if (k.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (k.type != KeyEventType.KeyDown || showList) return@onPreviewKeyEvent false
                 when (k.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { if (live) a.zap(-1); touch++; true }
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (live) a.zap(1); touch++; true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { if (!live) e.exo.seekTo((e.exo.currentPosition - 10_000).coerceAtLeast(0)); touch++; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (!live) e.exo.seekTo(e.exo.currentPosition + 10_000); touch++; true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        if (e.error != null) e.retry()
+                        if (live && a.zapList.isNotEmpty()) showList = true
+                        else if (e.error != null) e.retry()
                         else if (!live && overlay) { if (e.exo.isPlaying) e.exo.pause() else e.exo.play() }
                         touch++; true
                     }
@@ -601,6 +604,11 @@ fun PlayerScreen(a: AppState) {
     ) {
         Video(a, Modifier.fillMaxSize())
         PlayerBadges(a)
+        if (showList) ChannelPanel(a, Modifier.align(Alignment.CenterStart)) { ch ->
+            a.playItem(ch, a.zapList, fullScreen = false)
+            showList = false
+            runCatching { focus.requestFocus() }
+        }
         if (overlay) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6120F24))))
@@ -691,6 +699,40 @@ fun SearchScreen(a: AppState) {
             PosterGrid(res) { it ->
                 if (it.section == Section.LIVE) a.playItem(it, res.filter { r -> r.section == Section.LIVE })
                 else { a.detail = it; a.go(Screen.DETAIL) }
+            }
+        }
+    }
+}
+
+
+/** the channel list over the picture (OK in full screen): pick a channel with the remote */
+@Composable
+private fun ChannelPanel(a: AppState, modifier: Modifier, onPick: (Item) -> Unit) {
+    val l = a.zapList
+    val cur = l.indexOfFirst { it.id == a.nowItem?.id }.coerceAtLeast(0)
+    val st = rememberLazyListState((cur - 4).coerceAtLeast(0))
+    val ff = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(50); runCatching { ff.requestFocus() } }
+    Column(
+        modifier.padding(start = 16.dp).width(340.dp).fillMaxHeight().padding(vertical = 16.dp)
+            .clip(RoundedCornerShape(16.dp)).background(Color(0xE6120E24)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp)).padding(vertical = 8.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(L["channels"], 14, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            T("${cur + 1} / ${l.size}", 11, Color(0x99FFFFFF))
+        }
+        LazyColumn(state = st) {
+            itemsIndexed(l, key = { i, it -> it.id + "#" + i }) { i, it ->
+                val on = it.id == a.nowItem?.id
+                TvRow(if (i == cur) Modifier.focusRequester(ff) else Modifier, selected = on, height = 40.dp, onClick = { onPick(it) }) { f ->
+                    T((if (it.number > 0) it.number else i + 1).toString(), 11, Color(0x99FFFFFF), modifier = Modifier.width(36.dp))
+                    Box(Modifier.size(34.dp, 24.dp), contentAlignment = Alignment.Center) {
+                        if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    T(it.name, 12, if (on) C.gold else Color.White, if (f) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                    if (on) LiveDot()
+                }
             }
         }
     }
