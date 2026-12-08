@@ -79,39 +79,15 @@ object Ico {
     val back = v("M15 5l-7 7 7 7", 2.2f)
 }
 
-/** Background of every screen: night blue to purple and plum, soft light beams, stars and a wave of light. */
+/** Background of every screen: a wall of 3D purple blocks with neon light between them, a little darkened so the words stay clear. */
 @Composable
 fun RocBackground(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B0618))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            drawRect(Brush.linearGradient(listOf(Color(0xFF120A2A), Color(0xFF1C0E3D), Color(0xFF2A0F45), Color(0xFF120821)), Offset(0f, 0f), Offset(w, h)))
-            drawCircle(Brush.radialGradient(listOf(Color(0x8C9646FF), Color.Transparent), Offset(w * .5f, h * 1.15f), w * .55f), w * .55f, Offset(w * .5f, h * 1.15f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x59FF46AA), Color.Transparent), Offset(w * 1.05f, -h * .1f), w * .45f), w * .45f, Offset(w * 1.05f, -h * .1f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x59285AFF), Color.Transparent), Offset(-w * .1f, 0f), w * .45f), w * .45f, Offset(-w * .1f, 0f))
-            // diagonal light beams
-            listOf(Triple(.14f, .2f, Color(0x38A05AFF)), Triple(.42f, .12f, Color(0x28FF50B4)), Triple(.7f, .2f, Color(0x2E3C8CFF))).forEach { (x, bw, c) ->
-                rotate(38f, Offset(w * x, h * .5f)) {
-                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c, Color.Transparent), w * x - w * bw / 2, w * x + w * bw / 2),
-                        Offset(w * x - w * bw / 2, -h), Size(w * bw, h * 3))
-                }
-            }
-            // stars
-            listOf(.12f to .18f, .28f to .72f, .66f to .22f, .84f to .64f, .44f to .4f, .92f to .12f, .06f to .58f, .56f to .86f, .76f to .38f, .34f to .1f).forEach { (x, y) ->
-                drawCircle(Color(0x99FFFFFF), 1.3.dp.toPx(), Offset(w * x, h * y))
-            }
-            // wave of light
-            val wave = Brush.horizontalGradient(listOf(Color(0x0022E1FF), Color(0x8C7A5CFF), Color(0x73FF4FB8), Color(0x00FFB547)))
-            listOf(0f to 2.5f, 22f to 1.4f, 44f to .9f).forEach { (dy, sw) ->
-                val y0 = h * .82f + dy.dp.toPx()
-                val p = Path().apply {
-                    moveTo(-w * .1f, y0)
-                    cubicTo(w * .2f, y0 - h * .12f, w * .45f, y0 + h * .1f, w * .55f, y0 - h * .02f)
-                    cubicTo(w * .7f, y0 - h * .12f, w * .9f, y0 - h * .08f, w * 1.1f, y0 + h * .02f)
-                }
-                drawPath(p, wave, style = Stroke(sw.dp.toPx()))
-            }
-        }
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(R.drawable.bg_cubes), null, Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x40080414), Color(0x26080414), Color(0x8C080414)))))
         content()
     }
 }
