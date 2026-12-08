@@ -6,13 +6,13 @@ plugins {
 
 android {
     namespace = "com.roc.iptv"
-    compileSdk = 34
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.roc.iptv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
     }
     buildTypes {
         release {
@@ -40,7 +40,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    val media3 = "1.4.1"
+    val media3 = "1.10.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")

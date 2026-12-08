@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Disk.dir = java.io.File(filesDir, "lists").apply { mkdirs() }
         app = AppState(applicationContext)
         setContent {
             val a = remember { app }

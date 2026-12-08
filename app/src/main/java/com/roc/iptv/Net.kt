@@ -17,6 +17,8 @@ object Net {
         .readTimeout(45, TimeUnit.SECONDS)
         .followRedirects(true).followSslRedirects(true)
         .retryOnConnectionFailure(true)
+        .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 12 })
         .build()
 
     /** GET as text, two tries. */

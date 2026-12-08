@@ -49,12 +49,13 @@ data class Item(
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("section", section.name).put("cat", categoryId)
         .put("logo", logo).put("num", number).put("url", url).put("cmd", cmd).put("ext", ext).put("epg", epgId).put("arc", archiveDays)
+        .put("rt", rating).put("yr", year).put("pl", plot)
 
     companion object {
         fun from(o: JSONObject) = Item(
             o.optString("id"), o.optString("name"), runCatching { Section.valueOf(o.optString("section")) }.getOrDefault(Section.LIVE),
             o.optString("cat"), o.optString("logo"), o.optInt("num"), o.optString("url"), o.optString("cmd"), o.optString("ext"),
-            o.optString("epg"), o.optInt("arc"),
+            o.optString("epg"), o.optInt("arc"), o.optString("rt"), o.optString("yr"), o.optString("pl"),
         )
     }
 }

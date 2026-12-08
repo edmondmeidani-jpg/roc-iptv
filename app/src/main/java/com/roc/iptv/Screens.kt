@@ -111,7 +111,7 @@ fun HomeScreen(a: AppState) {
     LaunchedEffect(p.id, a.reloadTick) {
         val src = a.source ?: return@LaunchedEffect
         busy = true; err = null
-        try { a.expiry = src.login() } catch (e: Exception) { err = L["loginFail"] + " (" + (e.message ?: "") + ")" }
+        try { a.expiry = src.login(); a.prefetch() } catch (e: Exception) { err = L["loginFail"] + " (" + (e.message ?: "") + ")" }
         busy = false
     }
     Box(Modifier.fillMaxSize()) {

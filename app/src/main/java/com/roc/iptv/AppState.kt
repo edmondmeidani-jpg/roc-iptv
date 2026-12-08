@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
 enum class Screen { INTRO, SETUP, HOME, LIVE, MOVIES, SERIES, DETAIL, PLAYER, SEARCH, SETTINGS }
 
@@ -37,6 +38,16 @@ class AppState(ctx: Context) {
     fun refresh() {
         active?.let { Sources.drop(it) }
         reloadTick++
+    }
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    /** loads the channel list (and then films, series) in the background, so every page opens at once */
+    fun prefetch() {
+        val src = source ?: return
+        bg.launch {
+            runCatching { src.categories(Section.LIVE) }
+            runCatching { src.categories(Section.MOVIES) }
+            runCatching { src.categories(Section.SERIES) }
+        }
     }
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 

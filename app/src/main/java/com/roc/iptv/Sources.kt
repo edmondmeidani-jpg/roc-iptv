@@ -4,6 +4,7 @@ import android.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -36,7 +37,7 @@ object Sources {
     private val cache = HashMap<String, Source>()
     private fun key(p: Playlist) = p.id + p.url + p.user + p.mac
     /** forgets the loaded lists of a subscription, so they are asked again from the server */
-    fun drop(p: Playlist) { cache.remove(key(p)) }
+    fun drop(p: Playlist) { cache.remove(key(p)); Disk.clear() }
     /** used by the screen pictures: a made-up subscription */
     fun put(p: Playlist, s: Source) { cache[key(p)] = s }
     fun of(p: Playlist, mac: String): Source = cache.getOrPut(key(p)) {
@@ -68,11 +69,16 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
     }
     private val api = "$base/player_api.php?username=${Net.enc(user)}&password=${Net.enc(pass)}"
     private var tz: TimeZone = TimeZone.getDefault()
-    private val all = HashMap<Section, List<Item>>()
-    private val lock = Mutex()
+    private val all = java.util.concurrent.ConcurrentHashMap<Section, List<Item>>()
+    private val catMem = java.util.concurrent.ConcurrentHashMap<Section, List<Category>>()
+    private val locks = Section.values().associateWith { Mutex() }
+    private val catLocks = Section.values().associateWith { Mutex() }
+    private val refreshed = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val keyBase = "x|$base|$user"
     private var fallback: M3uSource? = null
 
-    private suspend fun arr(action: String, extra: String = ""): JSONArray = withContext(Dispatchers.Default) {
+    private suspend fun arr(action: String, extra: String = ""): JSONArray = withContext(Dispatchers.IO) {
         val t = Net.get("$api&action=$action$extra")
         runCatching { JSONArray(t) }.getOrElse { JSONArray() }
     }
@@ -96,14 +102,34 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
     override suspend fun categories(section: Section): List<Category> {
         fallback?.let { return it.categories(section) }
         val action = when (section) { Section.LIVE -> "get_live_categories"; Section.MOVIES -> "get_vod_categories"; Section.SERIES -> "get_series_categories" }
-        val items = loadAll(section)
+        // the list and the categories are asked at the same time
+        val (items, raw) = kotlinx.coroutines.coroutineScope {
+            val i = async { loadAll(section) }
+            val c = async { rawCats(section, action) }
+            i.await() to c.await()
+        }
         val counts = items.groupingBy { it.categoryId }.eachCount()
-        return arr(action).objects().map { Category(it.optString("category_id"), it.optString("category_name"), counts[it.optString("category_id")] ?: 0) }
+        return raw.map { it.copy(count = counts[it.id] ?: 0) }
     }
 
-    private suspend fun loadAll(section: Section): List<Item> = lock.withLock {
-        all[section]?.let { return@withLock it }
-        val l = when (section) {
+    private suspend fun rawCats(section: Section, action: String): List<Category> = catLocks.getValue(section).withLock {
+        catMem[section]?.let { return@withLock it }
+        val key = "$keyBase|cats|$section"
+        val fetch: suspend () -> List<Category> = { arr(action).objects().map { Category(it.optString("category_id"), it.optString("category_name")) } }
+        val kept = Disk.cats(key)
+        if (kept != null && kept.isNotEmpty()) {
+            catMem[section] = kept
+            if (refreshed.add("c$section")) bg.launch { runCatching { val f = fetch(); if (f.isNotEmpty()) { catMem[section] = f; Disk.saveCats(key, f) } } }
+            return@withLock kept
+        }
+        val f = fetch()
+        catMem[section] = f
+        Disk.saveCats(key, f)
+        f
+    }
+
+    private suspend fun fetchAll(section: Section): List<Item> = withContext(Dispatchers.Default) {
+        when (section) {
             Section.LIVE -> arr("get_live_streams").objects().mapIndexed { i, o ->
                 Item(o.optString("stream_id"), o.optString("name"), Section.LIVE, o.optString("category_id"), o.optString("stream_icon"),
                     o.optInt("num", i + 1), epgId = o.optString("epg_channel_id"),
@@ -118,7 +144,21 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
                     rating = o.optString("rating"), plot = o.optString("plot"), year = o.optString("releaseDate").take(4))
             }
         }
+    }
+
+    /** kept list at once (and a fresh one asked quietly), else asked from the server */
+    private suspend fun loadAll(section: Section): List<Item> = locks.getValue(section).withLock {
+        all[section]?.let { return@withLock it }
+        val key = "$keyBase|$section"
+        val kept = Disk.items(key)
+        if (kept != null && kept.second < Disk.FRESH && kept.first.isNotEmpty()) {
+            all[section] = kept.first
+            if (refreshed.add("i$section")) bg.launch { runCatching { val f = fetchAll(section); if (f.isNotEmpty()) { all[section] = f; Disk.saveItems(key, f) } } }
+            return@withLock kept.first
+        }
+        val l = fetchAll(section)
         all[section] = l
+        if (l.isNotEmpty()) Disk.saveItems(key, l)
         l
     }
 
@@ -185,8 +225,31 @@ class M3uSource(private val url: String) : Source {
     private var cats: Map<Section, List<Category>> = emptyMap()
     private val lock = Mutex()
 
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var refreshing = false
+
+    private fun catsOf(items: List<Item>): Map<Section, List<Category>> {
+        val m = LinkedHashMap<Section, LinkedHashMap<String, Int>>()
+        items.forEach { val x = m.getOrPut(it.section) { LinkedHashMap() }; x[it.categoryId] = (x[it.categoryId] ?: 0) + 1 }
+        return m.mapValues { (_, v) -> v.map { (id, n) -> Category(id, id.substringAfter('|'), n) } }
+    }
+
     private suspend fun load(): List<Item> = lock.withLock {
         all?.let { return@withLock it }
+        val key = "m|" + url.trim()
+        val kept = Disk.items(key)
+        if (kept != null && kept.second < Disk.FRESH && kept.first.isNotEmpty()) {
+            all = kept.first; cats = catsOf(kept.first)
+            if (!refreshing) { refreshing = true; bg.launch { runCatching { val f = fetch(); all = f; cats = catsOf(f); Disk.saveItems(key, f) } } }
+            return@withLock kept.first
+        }
+        val f = fetch()
+        all = f; cats = catsOf(f)
+        Disk.saveItems(key, f)
+        f
+    }
+
+    private suspend fun fetch(): List<Item> = run {
         withContext(Dispatchers.IO) {
             val items = ArrayList<Item>()
             val catSets = HashMap<Section, LinkedHashMap<String, Int>>()
@@ -222,8 +285,6 @@ class M3uSource(private val url: String) : Source {
                 }
             }
             if (items.isEmpty()) throw IllegalStateException("Empty playlist")
-            cats = catSets.mapValues { (_, m) -> m.map { (id, n) -> Category(id, id.substringAfter('|'), n) } }
-            all = items
             items
         }
     }
@@ -251,7 +312,12 @@ class StalkerSource(url: String, private val mac: String) : Source {
     @Volatile private var token = ""
     private val auth = Mutex()
     private val tmpLink = ConcurrentHashMap<String, Boolean>()
-    private var live: List<Item>? = null
+    @Volatile private var live: List<Item>? = null
+    private val liveLock = Mutex()
+    private val genreLock = Mutex()
+    @Volatile private var genres: List<Category>? = null
+    @Volatile private var refreshing = false
+    private val keyBase = "s|$url|$mac"
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watchdog: Job? = null
 
@@ -323,9 +389,13 @@ class StalkerSource(url: String, private val mac: String) : Source {
 
     override suspend fun categories(section: Section): List<Category> = when (section) {
         Section.LIVE -> {
-            val counts = loadLive().groupingBy { it.categoryId }.eachCount()
-            call("type=itv&action=get_genres").optJSONArray("js").objects().filter { it.optString("id") != "*" }
-                .map { Category(it.optString("id"), it.optString("title"), counts[it.optString("id")] ?: 0) }
+            val (l, g) = kotlinx.coroutines.coroutineScope {
+                val i = async { loadLive() }
+                val c = async { liveGenres() }
+                i.await() to c.await()
+            }
+            val counts = l.groupingBy { it.categoryId }.eachCount()
+            g.map { it.copy(count = counts[it.id] ?: 0) }
         }
         Section.MOVIES -> call("type=vod&action=get_categories").optJSONArray("js").objects().filter { it.optString("id") != "*" }
             .map { Category(it.optString("id"), it.optString("title")) }
@@ -333,17 +403,50 @@ class StalkerSource(url: String, private val mac: String) : Source {
             .map { Category(it.optString("id"), it.optString("title")) }
     }
 
-    private suspend fun loadLive(): List<Item> {
-        live?.let { return it }
-        val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
-        val l = data.map { o ->
-            fun on(k: String) = o.optString(k) == "1" || o.optInt(k, 0) == 1
-            tmpLink[o.optString("id")] = on("use_http_tmp_link") || on("use_load_balancing")
-            Item(o.optString("id"), o.optString("name"), Section.LIVE, o.optString("tv_genre_id"), o.optString("logo"),
-                o.optInt("number"), cmd = o.optString("cmd"), archiveDays = if (on("tv_archive")) o.optInt("tv_archive_duration", 1).coerceAtLeast(1) else 0)
+    private suspend fun fetchGenres() = call("type=itv&action=get_genres").optJSONArray("js").objects().filter { it.optString("id") != "*" }
+        .map { Category(it.optString("id"), it.optString("title")) }
+
+    private suspend fun liveGenres(): List<Category> = genreLock.withLock {
+        genres?.let { return@withLock it }
+        val key = "$keyBase|genres"
+        Disk.cats(key)?.takeIf { it.isNotEmpty() }?.let { kept ->
+            genres = kept
+            bg.launch { runCatching { val f = fetchGenres(); if (f.isNotEmpty()) { genres = f; Disk.saveCats(key, f) } } }
+            return@withLock kept
         }
+        val f = fetchGenres()
+        genres = f
+        Disk.saveCats(key, f)
+        f
+    }
+
+    private suspend fun fetchLive(): List<Item> {
+        val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
+        return data.map { o ->
+            fun on(k: String) = o.optString(k) == "1" || o.optInt(k, 0) == 1
+            val tmp = on("use_http_tmp_link") || on("use_load_balancing")
+            tmpLink[o.optString("id")] = tmp
+            Item(o.optString("id"), o.optString("name"), Section.LIVE, o.optString("tv_genre_id"), o.optString("logo"),
+                o.optInt("number"), cmd = o.optString("cmd"), ext = if (tmp) "tmp" else "direct",
+                archiveDays = if (on("tv_archive")) o.optInt("tv_archive_duration", 1).coerceAtLeast(1) else 0)
+        }
+    }
+
+    /** one request at a time; the kept list opens at once and a fresh one is asked quietly */
+    private suspend fun loadLive(): List<Item> = liveLock.withLock {
+        live?.let { return@withLock it }
+        val key = "$keyBase|live"
+        val kept = Disk.items(key)
+        if (kept != null && kept.second < Disk.FRESH && kept.first.isNotEmpty()) {
+            kept.first.forEach { tmpLink[it.id] = it.ext != "direct" }
+            live = kept.first
+            if (!refreshing) { refreshing = true; bg.launch { runCatching { val f = fetchLive(); if (f.isNotEmpty()) { live = f; Disk.saveItems(key, f) } } } }
+            return@withLock kept.first
+        }
+        val l = fetchLive()
         live = l
-        return l
+        if (l.isNotEmpty()) Disk.saveItems(key, l)
+        l
     }
 
     override suspend fun items(section: Section, categoryId: String?): List<Item> = when (section) {

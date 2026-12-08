@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.datasource.RawResourceDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -35,7 +34,7 @@ fun IntroScreen(a: AppState) {
     val finish = { if (!done[0]) { done[0] = true; a.afterIntro() } }
     val player = remember {
         ExoPlayer.Builder(ctx).build().apply {
-            setMediaItem(MediaItem.fromUri(RawResourceDataSource.buildRawResourceUri(R.raw.intro)))
+            setMediaItem(MediaItem.fromUri(android.net.Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.intro)))
             playWhenReady = true
             prepare()
         }
@@ -52,6 +51,7 @@ fun IntroScreen(a: AppState) {
     LaunchedEffect(Unit) {
         val src = a.source ?: return@LaunchedEffect
         runCatching { a.expiry = src.login() }
+        a.prefetch()
     }
     // go to the home page just before the last picture, so no black screen is ever seen
     LaunchedEffect(Unit) {
