@@ -83,7 +83,7 @@ class Shots {
     @Test fun movies() { val a = state(); a.screen = Screen.MOVIES; draw("3-filma", a) }
 
     @Test fun setup() {
-        Store(ctx).playlists = emptyList()
+        Store(ctx).apply { playlists = emptyList(); intro = false }
         draw("4-abonimi", AppState(ctx))
     }
 }
