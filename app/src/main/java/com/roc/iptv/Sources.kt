@@ -37,6 +37,8 @@ object Sources {
     private fun key(p: Playlist) = p.id + p.url + p.user + p.mac
     /** forgets the loaded lists of a subscription, so they are asked again from the server */
     fun drop(p: Playlist) { cache.remove(key(p)) }
+    /** used by the screen pictures: a made-up subscription */
+    fun put(p: Playlist, s: Source) { cache[key(p)] = s }
     fun of(p: Playlist, mac: String): Source = cache.getOrPut(key(p)) {
         when (p.kind) {
             Kind.XTREAM -> XtreamSource(p.url, p.user, p.pass)

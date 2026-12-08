@@ -35,11 +35,18 @@ jobs:
         if: failure()
         run: |
           grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
+      - name: Pictures of the screens
+        continue-on-error: true
+        run: |
+          gradle --no-daemon testDebugUnitTest --tests 'com.roc.iptv.Shots' 2>&1 | tail -60
+          ls -la app/build/shots || true
       - name: Publish
         run: mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/Roc-IPTV.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build${{ github.run_number }}
           name: Roc IPTV (build ${{ github.run_number }})
-          files: out/Roc-IPTV.apk
+          files: |
+            out/Roc-IPTV.apk
+            app/build/shots/*.png
           body: "📺 Roc IPTV për Android TV / TV Box / Fire TV"
