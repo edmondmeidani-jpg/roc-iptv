@@ -53,12 +53,21 @@ fun IntroScreen(a: AppState) {
         val src = a.source ?: return@LaunchedEffect
         runCatching { a.expiry = src.login() }
     }
-    LaunchedEffect(Unit) { delay(7_500); finish() }
+    // go to the home page just before the last picture, so no black screen is ever seen
+    LaunchedEffect(Unit) {
+        val t0 = System.currentTimeMillis()
+        while (!done[0]) {
+            val d = player.duration
+            if (d > 0 && player.currentPosition >= d - 250) { finish(); break }
+            if (System.currentTimeMillis() - t0 > 7_500) { finish(); break }
+            delay(50)
+        }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { finish() }
     Box(
-        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
+        Modifier.fillMaxSize().focusRequester(focus).focusable()
             .onPreviewKeyEvent { k ->
                 if (k.type == KeyEventType.KeyDown && k.nativeKeyEvent.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) { finish(); true } else false
             },
@@ -68,7 +77,8 @@ fun IntroScreen(a: AppState) {
                 PlayerView(c).apply {
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    setKeepContentOnPlayerReset(true)
                     isFocusable = false
                     this.player = player
                 }
