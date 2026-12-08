@@ -33,7 +33,8 @@ jobs:
           gradle --no-daemon assembleRelease 2>&1 | tee build.log
       - name: Show errors
         if: failure()
-        run: grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
       - name: Publish
         run: mkdir -p out && cp app/build/outputs/apk/release/app-release.apk out/Roc-IPTV.apk
       - uses: softprops/action-gh-release@v2
