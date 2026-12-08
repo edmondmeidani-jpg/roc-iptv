@@ -129,7 +129,8 @@ class Engine(private val ctx: Context, private val store: Store) {
 
     private fun open(url: String, way: Int, req: PlayRequest) {
         val h = req.headers
-        val ua = h["User-Agent"] ?: Net.UA
+        // a MAC portal keeps its box name; the others try the names of known players, one per way
+        val ua = h["User-Agent"]?.takeIf { it.contains("MAG", true) } ?: listOf(Net.PLAYER_UA, "IPTVSmartersPlayer", "Lavf/60.3.100").getOrElse(way) { Net.PLAYER_UA }
         val ds = if (way == 1) OkHttpDataSource.Factory(Net.client).setUserAgent(ua).setDefaultRequestProperties(h - "User-Agent")
         else DefaultHttpDataSource.Factory().setUserAgent(ua).setDefaultRequestProperties(h - "User-Agent")
             .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(10_000).setReadTimeoutMs(20_000)

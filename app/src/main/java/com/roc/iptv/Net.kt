@@ -10,6 +10,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 object Net {
+    /** what players send to stream servers (many servers refuse browsers) */
+    const val PLAYER_UA = "VLC/3.0.20 LibVLC/3.0.20"
     const val UA = "Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 RocIPTV/1.0"
 
     val client: OkHttpClient = OkHttpClient.Builder()

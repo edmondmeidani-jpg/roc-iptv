@@ -30,7 +30,7 @@ interface Source {
     suspend fun episodeUrls(series: Item, ep: Episode): List<String>
     suspend fun epg(item: Item): List<Epg> = emptyList()
     suspend fun catchup(item: Item, e: Epg): List<String> = emptyList()
-    fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.UA)
+    fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.PLAYER_UA)
     /** how many channels / films / series there are */
     suspend fun count(section: Section): Int? = runCatching { items(section, null).size }.getOrNull()
 }
@@ -70,6 +70,8 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
         if (it.startsWith("http")) it else "http://$it"
     }
     private val api = "$base/player_api.php?username=${Net.enc(user)}&password=${Net.enc(pass)}"
+    /** user/password as they go into a stream address */
+    private val up = Net.enc(user).replace("+", "%20") + "/" + Net.enc(pass).replace("+", "%20")
     private var tz: TimeZone = TimeZone.getDefault()
     private val all = java.util.concurrent.ConcurrentHashMap<Section, List<Item>>()
     private val catMem = java.util.concurrent.ConcurrentHashMap<Section, List<Category>>()
@@ -96,6 +98,8 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
             if (m3uFallback != null) { fallback = M3uSource(m3uFallback); return fallback!!.login() }
             throw Exception("Login failed")
         }
+        val status = ui.optString("status")
+        if (status.isNotBlank() && !status.equals("Active", true)) throw Exception("Subscription: $status")
         o.optJSONObject("server_info")?.optString("timezone")?.takeIf { it.isNotBlank() }?.let { tz = TimeZone.getTimeZone(it) }
         val exp = ui.optString("exp_date").toLongOrNull()
         return if (exp != null && exp > 0) SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(exp * 1000) else ""
@@ -175,7 +179,8 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
         // and the whole list is loaded quietly behind
         if (categoryId != null && all[section] == null && !Disk.has("$keyBase|$section")) {
             bg.launch { runCatching { loadAll(section) } }
-            return runCatching { fetchAll(section, "&category_id=" + Net.enc(categoryId)) }.getOrElse { loadAll(section).filter { it.categoryId == categoryId } }
+            return runCatching { fetchAll(section, "&category_id=" + Net.enc(categoryId)).filter { it.categoryId == categoryId } }.getOrNull()
+                ?.takeIf { it.isNotEmpty() } ?: loadAll(section).filter { it.categoryId == categoryId }
         }
         val l = loadAll(section)
         return if (categoryId == null) l else l.filter { it.categoryId == categoryId }
@@ -199,15 +204,15 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
     override suspend fun urls(item: Item): List<String> {
         fallback?.let { return it.urls(item) }
         return when (item.section) {
-            Section.LIVE -> listOf("$base/live/$user/$pass/${item.id}.ts", "$base/live/$user/$pass/${item.id}.m3u8", "$base/$user/$pass/${item.id}")
-            Section.MOVIES -> listOf("$base/movie/$user/$pass/${item.id}.${item.ext.ifBlank { "mp4" }}")
+            Section.LIVE -> listOf("$base/live/$up/${item.id}.ts", "$base/live/$up/${item.id}.m3u8", "$base/$up/${item.id}")
+            Section.MOVIES -> listOf("$base/movie/$up/${item.id}.${item.ext.ifBlank { "mp4" }}")
             Section.SERIES -> emptyList()
         }
     }
 
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> {
         fallback?.let { return it.episodeUrls(series, ep) }
-        return listOf("$base/series/$user/$pass/${ep.id}.${ep.ext.ifBlank { "mp4" }}")
+        return listOf("$base/series/$up/${ep.id}.${ep.ext.ifBlank { "mp4" }}")
     }
 
     override suspend fun epg(item: Item): List<Epg> {
@@ -226,8 +231,8 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
         val dur = ((e.end - e.start) / 60000).coerceAtLeast(1)
         val start = f.format(e.start)
         return listOf(
-            "$base/timeshift/$user/$pass/$dur/$start/${item.id}.ts",
-            "$base/timeshift.php?username=$user&password=$pass&stream=${item.id}&start=$start&duration=$dur",
+            "$base/timeshift/$up/$dur/$start/${item.id}.ts",
+            "$base/timeshift.php?username=${Net.enc(user)}&password=${Net.enc(pass)}&stream=${item.id}&start=$start&duration=$dur",
         )
     }
 }
@@ -267,6 +272,7 @@ class M3uSource(private val url: String) : Source {
             val items = ArrayList<Item>()
             val catSets = HashMap<Section, LinkedHashMap<String, Int>>()
             var info: String? = null
+            var grp: String? = null
             var first = true
             fun attr(inf: String, n: String): String {
                 val k = "$n=\""; val i = inf.indexOf(k, ignoreCase = true)
@@ -278,20 +284,21 @@ class M3uSource(private val url: String) : Source {
                 val line = raw.trim()
                 if (first && line.isNotEmpty()) { first = false; if (line.startsWith("<")) throw IllegalStateException("Not a playlist") }
                 when {
-                    line.startsWith("#EXTINF", true) -> info = line
+                    line.startsWith("#EXTINF", true) -> { info = line; grp = null }
+                    line.startsWith("#EXTGRP:", true) -> grp = line.substringAfter(':').trim()
                     line.isEmpty() || line.startsWith("#") -> Unit
                     else -> {
                         val inf = info ?: ""
                         var cut = -1; var q = false
                         for (k in inf.indices) { val c = inf[k]; if (c == '"') q = !q else if (c == ',' && !q) { cut = k; break } }
                         val name = (if (cut >= 0) inf.substring(cut + 1) else "").trim().ifBlank { "Channel ${items.size + 1}" }
-                        val group = attr(inf, "group-title").ifBlank { "—" }
+                        val group = attr(inf, "group-title").ifBlank { grp.orEmpty() }.ifBlank { "—" }
                         val low = line.lowercase()
                         val sec = when { low.contains("/movie/") -> Section.MOVIES; low.contains("/series/") -> Section.SERIES; else -> Section.LIVE }
                         val catId = sec.name + "|" + group
                         val m = catSets.getOrPut(sec) { LinkedHashMap() }
                         m[catId] = (m[catId] ?: 0) + 1
-                        items += Item((items.size + 1).toString(), name, sec, catId, attr(inf, "tvg-logo"),
+                        items += Item("m" + Integer.toHexString(line.hashCode()) + Integer.toHexString(name.hashCode()), name, sec, catId, attr(inf, "tvg-logo"),
                             attr(inf, "tvg-chno").toIntOrNull() ?: (items.size + 1), url = line, epgId = attr(inf, "tvg-id"))
                         info = null
                     }
