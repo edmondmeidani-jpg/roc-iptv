@@ -66,9 +66,11 @@ class Engine(private val ctx: Context, private val store: Store) {
     private fun build(): ExoPlayer {
         val (min, max, start) = when (store.buffer) { 0 -> Triple(6_000, 30_000, 500); 2 -> Triple(25_000, 80_000, 2_500); else -> Triple(12_000, 50_000, 900) }
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(min, max, start, start * 2).setPrioritizeTimeOverSizeThresholds(true).build()
-        val renderers = DefaultRenderersFactory(ctx).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        val renderers = DefaultRenderersFactory(ctx).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        return ExoPlayer.Builder(ctx, renderers).setLoadControl(load).build().apply {
+        return ExoPlayer.Builder(ctx, renderers).setLoadControl(load)
+            .experimentalSetDynamicSchedulingEnabled(true)
+            .build().apply {
             playWhenReady = true
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
