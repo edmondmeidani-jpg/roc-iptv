@@ -36,6 +36,7 @@ jobs:
         run: |
           grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -120
       - name: Pictures of the screens
+        if: false
         continue-on-error: true
         timeout-minutes: 10
         run: |
