@@ -140,6 +140,9 @@ private fun GlassPill(text: String, icon: androidx.compose.ui.graphics.vector.Im
     }
 }
 
+/** a line like "#### PRIME RAW ####" is only a title inside the list, not a channel */
+private fun isHeader(it: Item) = it.name.trim().let { n -> n.startsWith("#") || n.startsWith("===") || n.startsWith("---") || n.startsWith("★★") }
+
 @Composable
 fun LiveScreen(a: AppState) {
     val p = a.active ?: return
@@ -151,10 +154,10 @@ fun LiveScreen(a: AppState) {
     var cat by remember(p.id) { mutableStateOf(a.liveStartCat ?: ALL) }
     var list by remember(p.id) { mutableStateOf<List<Item>?>(null) }
     var sel by remember(p.id) { mutableStateOf(a.nowItem?.takeIf { it.section == Section.LIVE }) }
-    var epg by remember { mutableStateOf<List<Epg>>(emptyList()) }
+    var epg by remember { mutableStateOf<List<Epg>?>(null) }
     var archive by remember { mutableStateOf(false) }
-    val cardFocus = remember { FocusRequester() }
-    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val catFocus = remember { FocusRequester() }
+    val chFocus = remember { FocusRequester() }
 
     LaunchedEffect(p.id, a.reloadTick) {
         try {
@@ -170,162 +173,145 @@ fun LiveScreen(a: AppState) {
         list = when (cat) {
             RECENT -> a.store.recent(p.id).filter { it.section == Section.LIVE }
             FAV -> a.store.favorites(p.id).filter { it.section == Section.LIVE }
-            CATCHUP -> allItems.filter { it.archiveDays > 0 }
+            CATCHUP -> allItems.filter { it.archiveDays > 0 && !isHeader(it) }
             ALL -> allItems
             else -> try { src.items(Section.LIVE, cat) } catch (e: Exception) { emptyList() }
         }
     }
-    // first time: play the last channel (or the first one of the list)
+    var placed by remember { mutableStateOf(false) }
     LaunchedEffect(list) {
-        val l = list ?: return@LaunchedEffect
-        if (l.isEmpty()) return@LaunchedEffect
-        if (sel == null) {
-            val last = l.firstOrNull { it.id == a.store.lastChannel } ?: l.first()
-            sel = last
-            a.playItem(last, l, fullScreen = false)
-        }
-        val i = l.indexOfFirst { it.id == sel?.id }.coerceAtLeast(0)
-        runCatching { rowState.scrollToItem(i) }
-        delay(80)
-        runCatching { cardFocus.requestFocus() }
+        if (placed || list == null) return@LaunchedEffect
+        placed = true
+        delay(60)
+        runCatching { if (sel != null && list!!.any { it.id == sel?.id }) chFocus.requestFocus() else catFocus.requestFocus() }
     }
     LaunchedEffect(sel?.id) {
-        epg = emptyList(); archive = false
+        epg = null; archive = false
         val s = sel ?: return@LaunchedEffect
         delay(250)
         epg = try { src.epg(s) } catch (e: Exception) { emptyList() }
     }
     androidx.activity.compose.BackHandler(enabled = archive) { archive = false }
 
-    Box(Modifier.fillMaxSize()) {
-        if (sel != null) Video(a, Modifier.fillMaxSize())
-        // shade so the words can be read over the picture
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x66050410), Color.Transparent, Color(0xBF05040C), Color(0xF705040C)))))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD905040C), Color(0x5905040C), Color.Transparent))))
-        PlayerBadgesCentered(a)
-
-        /* ---- top */
-        Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 26.dp), verticalAlignment = Alignment.Top) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(52.dp))
-            Spacer(Modifier.width(14.dp))
-            val cName = when (cat) { RECENT -> L["recent"]; FAV -> L["fav"]; ALL -> L["all"]; CATCHUP -> L["catchup"]; else -> cats?.firstOrNull { it.id == cat }?.name ?: "" }
-            Row(Modifier.padding(top = 16.dp)) { T(L["liveTv"] + "  ›  ", 13, Color(0x8CFFFFFF)); T(cName, 13, weight = FontWeight.SemiBold) }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                T(Dates.time(now), 28, weight = FontWeight.ExtraLight)
-                T(Dates.day(now).uppercase(), 11, Color(0x80FFFFFF))
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Key("OK"); T(L["hintOk"], 12, Color(0x8CFFFFFF))
-                    Key("◀ ▶"); T(L["hintLr"], 12, Color(0x8CFFFFFF))
-                    Key("MENU"); T(L["hintMenu"], 12, Color(0x8CFFFFFF))
-                }
-            }
-        }
-
-        /* ---- what is playing */
-        val s = sel
-        if (s != null) Column(Modifier.padding(start = 40.dp, top = 150.dp).width(640.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tag("● LIVE", C.live)
-                quality(s.name).takeIf { it.isNotBlank() }?.let { Tag(it) }
-                if (s.number > 0) Tag("CH ${s.number}")
-                if (s.archiveDays > 0) Tag(L["catchupDays"].replace("%d", s.archiveDays.toString()))
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(62.dp).clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFDCD7EE)))), contentAlignment = Alignment.Center) {
-                    if (s.logo.isNotBlank()) AsyncImage(s.logo, null, Modifier.fillMaxSize().padding(7.dp), contentScale = ContentScale.Fit)
-                    else T(s.name.take(2).uppercase(), 18, Color(0xFF3A2A8A), FontWeight.Black)
-                }
-                Spacer(Modifier.width(16.dp))
-                T(s.name, 38, weight = FontWeight.ExtraBold, lines = 1)
-            }
-            val cur = epg.firstOrNull { it.now }
-            val next = epg.filter { cur != null && it.start >= cur.end }.take(2)
-            Spacer(Modifier.height(12.dp))
-            if (cur != null) {
-                Row { T(L["now"], 15, C.gold, FontWeight.SemiBold); T(" · " + cur.title, 15, Color(0xC0FFFFFF), modifier = Modifier.weight(1f)) }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(430.dp)) {
-                    T(hm.format(Date(cur.start)), 12, Color(0x99FFFFFF))
-                    Spacer(Modifier.width(10.dp))
-                    val f = ((now - cur.start).toFloat() / (cur.end - cur.start).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Brush.horizontalGradient(listOf(C.gold, Color(0xFFFF6F61)))))
+    Column(Modifier.fillMaxSize()) {
+        TopBar(a, Screen.LIVE)
+        Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            /* ---- 1: categories */
+            Column(Modifier.weight(0.27f).fillMaxHeight().glass(RoundedCornerShape(14.dp)).background(Color(0x33100C24)).padding(vertical = 4.dp)) {
+                val c = cats
+                if (c == null) Busy() else {
+                    val rows = listOf(
+                        Category(RECENT, L["recent"], a.store.recent(p.id).count { it.section == Section.LIVE }),
+                        Category(ALL, L["all"], allItems.count { !isHeader(it) }),
+                        Category(FAV, L["fav"], a.store.favorites(p.id).count { it.section == Section.LIVE }),
+                        Category(CATCHUP, L["catchup"], allItems.count { it.archiveDays > 0 && !isHeader(it) }),
+                    ) + c
+                    LazyColumn {
+                        itemsIndexed(rows, key = { _, it -> it.id }) { i, it ->
+                            TvRow(if (i == 1) Modifier.focusRequester(catFocus) else Modifier, selected = it.id == cat, height = 36.dp, onClick = { cat = it.id }) { f ->
+                                T(it.name, 12, if (f || it.id == cat) Color.White else Color(0xD9FFFFFF), if (it.id == cat) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                                if (it.count >= 0) T(it.count.toString(), 11, Color(0x99FFFFFF))
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    T(hm.format(Date(cur.end)), 12, Color(0x99FFFFFF))
                 }
-                if (next.isNotEmpty()) { Spacer(Modifier.height(8.dp)); T(L["next"] + " · " + next.joinToString("  ·  ") { hm.format(Date(it.start)) + " " + it.title }, 12, Color(0x80FFFFFF)) }
-            } else T(if (epg.isEmpty()) L["noEpg"] else "", 13, Color(0x80FFFFFF))
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassPill(L["fullScreen"], Ico.play, strong = true) { a.zapList = list ?: emptyList(); a.go(Screen.PLAYER) }
-                if (s.archiveDays > 0) GlassPill(L["catchup"], Ico.replay) { archive = true }
-                val fav = remember(s.id, a.favVersion) { a.isFav(s) }
-                GlassPill(if (fav) L["remFav"] else L["addFav"], Ico.heart) { a.toggleFav(s) }
+                err?.let { T(it, 11, C.live, lines = 3, modifier = Modifier.padding(10.dp)) }
             }
-        }
-
-        /* ---- categories + channels */
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 22.dp)) {
-            val c = cats
-            if (c == null) Box(Modifier.padding(start = 40.dp)) { Busy() } else {
-                val chips = listOf(Category(RECENT, L["recent"], a.store.recent(p.id).count { it.section == Section.LIVE }),
-                    Category(FAV, L["fav"], a.store.favorites(p.id).count { it.section == Section.LIVE }),
-                    Category(ALL, L["all"], allItems.size),
-                    Category(CATCHUP, L["catchup"], allItems.count { it.archiveDays > 0 })) + c
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 36.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(chips, key = { it.id }) { ch -> Chip(ch, ch.id == cat) { cat = ch.id } }
-                }
-            }
-            err?.let { T(it, 12, C.live, lines = 2, modifier = Modifier.padding(start = 40.dp, top = 6.dp)) }
-            Spacer(Modifier.height(16.dp))
-            val l = list
-            when {
-                c == null -> {}
-                l == null -> Box(Modifier.padding(start = 40.dp).height(150.dp)) { Busy() }
-                l.isEmpty() -> Box(Modifier.padding(start = 40.dp).height(150.dp)) { T(L["noResults"], 14, Color(0x99FFFFFF)) }
-                else -> androidx.compose.foundation.lazy.LazyRow(
-                    state = rowState,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    itemsIndexed(l, key = { i, it -> it.id + "#" + i }) { i, it ->
-                        ChannelCard(it, i, it.id == sel?.id, if (it.id == sel?.id) Modifier.focusRequester(cardFocus) else Modifier, a.isFav(it),
-                            onMenu = { a.toggleFav(it) }) {
-                            if (sel?.id == it.id && a.engine.current != null) { a.zapList = l; a.go(Screen.PLAYER) }
-                            else { sel = it; a.playItem(it, l, fullScreen = false) }
+            /* ---- 2: channels */
+            Column(Modifier.weight(0.33f).fillMaxHeight().glass(RoundedCornerShape(14.dp)).background(Color(0x33100C24)).padding(vertical = 4.dp)) {
+                val l = list
+                when {
+                    l == null -> Busy()
+                    l.isEmpty() -> T(L["noResults"], 12, Color(0x99FFFFFF), modifier = Modifier.padding(12.dp))
+                    else -> {
+                        val st = rememberLazyListState(l.indexOfFirst { it.id == sel?.id }.coerceAtLeast(0))
+                        val numbers = remember(l) { var n = 0; l.map { if (isHeader(it)) 0 else { n++; n } } }
+                        LazyColumn(state = st) {
+                            itemsIndexed(l, key = { i, it -> it.id + "#" + i }) { i, it ->
+                                if (isHeader(it)) {
+                                    Box(Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                                        T(it.name.trim('#', ' ', '=', '-', '★'), 11, C.gold, FontWeight.Bold)
+                                    }
+                                } else TvRow(if (it.id == sel?.id) Modifier.focusRequester(chFocus) else Modifier, selected = it.id == sel?.id, height = 40.dp, onClick = {
+                                    if (sel?.id == it.id && a.engine.current != null) { a.zapList = l.filterNot(::isHeader); a.go(Screen.PLAYER) }
+                                    else { sel = it; a.playItem(it, l.filterNot(::isHeader), fullScreen = false) }
+                                }) { f ->
+                                    T((if (it.number > 0) it.number else numbers[i]).toString(), 11, Color(0x99FFFFFF), modifier = Modifier.width(34.dp))
+                                    Box(Modifier.size(34.dp, 24.dp), contentAlignment = Alignment.Center) {
+                                        if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    T(it.name, 12, if (it.id == sel?.id) C.gold else Color.White, if (f) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                                    if (a.isFav(it)) T("♥", 11, C.live)
+                                    if (it.id == sel?.id && a.engine.playing) { Spacer(Modifier.width(6.dp)); LiveDot() }
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-
-        /* ---- catch-up list */
-        if (archive && s != null) {
-            val past = epg.filter { it.end <= now }.reversed()
-            Column(Modifier.align(Alignment.CenterEnd).padding(end = 40.dp).width(430.dp).height(440.dp).glass(RoundedCornerShape(22.dp)).background(Color(0xCC120E24)).padding(14.dp)) {
-                T(L["pastShows"], 15, weight = FontWeight.Bold)
+            /* ---- 3: picture + guide */
+            Column(Modifier.weight(0.40f).fillMaxHeight()) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Color.Black)
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    if (sel != null) Video(a, Modifier.fillMaxSize())
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_mark), null, Modifier.size(54.dp))
+                        Spacer(Modifier.height(6.dp)); T(L["hintOk"], 11, Color(0x99FFFFFF))
+                    }
+                    PlayerBadges(a)
+                }
                 Spacer(Modifier.height(8.dp))
-                if (past.isEmpty()) T(L["noEpg"], 13, Color(0x99FFFFFF))
-                val ff = remember { FocusRequester() }
-                LaunchedEffect(Unit) { delay(60); runCatching { ff.requestFocus() } }
-                LazyColumn {
-                    itemsIndexed(past, key = { _, g -> g.start.toString() + g.title }) { i, g ->
-                        TvRow(if (i == 0) Modifier.focusRequester(ff) else Modifier, height = 44.dp, onClick = { archive = false; a.playCatchup(s, g) }) {
-                            T(hm.format(Date(g.start)), 12, C.gold, modifier = Modifier.width(76.dp))
-                            T(g.title, 13, modifier = Modifier.weight(1f))
+                Column(Modifier.fillMaxWidth().weight(1f).glass(RoundedCornerShape(14.dp)).background(Color(0x33100C24)).padding(10.dp)) {
+                    val s = sel
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T(s?.name ?: "", 14, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        s?.let { quality(it.name).takeIf { q -> q.isNotBlank() }?.let { q -> T(q, 10, C.gold, FontWeight.Bold) } }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Column(Modifier.weight(1f)) {
+                        val e = epg
+                        when {
+                            s == null -> {}
+                            e == null -> Busy()
+                            else -> {
+                                val shown = if (archive) e.filter { it.end <= now }.reversed() else e.filter { it.end > now }
+                                if (shown.isEmpty()) T(L["noEpg"], 12, Color(0x99FFFFFF))
+                                LazyColumn {
+                                    items(shown, key = { it.start.toString() + it.title }) { g ->
+                                        val color = if (g.now) C.gold else Color.White
+                                        if (archive) TvRow(height = 32.dp, onClick = { archive = false; a.playCatchup(s, g) }) {
+                                            T(g.span() + "  " + g.title, 11, color, modifier = Modifier.weight(1f))
+                                        } else Row(Modifier.padding(vertical = 3.dp)) {
+                                            T(g.span(), 11, color, if (g.now) FontWeight.SemiBold else FontWeight.Normal, Modifier.width(132.dp))
+                                            T(g.title, 11, color, if (g.now) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
+                    if (s != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        if (s.archiveDays > 0) { SmallPill(if (archive) L["now"] else L["catchup"]) { archive = !archive }; Spacer(Modifier.width(8.dp)) }
+                        val fav = remember(s.id, a.favVersion) { a.isFav(s) }
+                        SmallPill(if (fav) L["remFav"] else L["addFav"]) { a.toggleFav(s) }
                     }
                 }
             }
         }
     }
+}
+
+/** small purple button of the guide (Catch Up, Add to Favorite) */
+@Composable
+private fun SmallPill(text: String, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(
+        Modifier.onFocusChanged { f = it.isFocused }.clip(RoundedCornerShape(8.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF6C3BD1), Color(0xFF9A48C8))))
+            .border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x40FFFFFF), RoundedCornerShape(8.dp))
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+    ) { T(text, 11, weight = FontWeight.SemiBold) }
 }
 
 @Composable
