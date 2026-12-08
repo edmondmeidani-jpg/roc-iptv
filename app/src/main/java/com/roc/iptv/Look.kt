@@ -147,8 +147,8 @@ fun Orb(size: Dp, icon: ImageVector, focused: Boolean, accent: Boolean = false, 
             ), r, c,
         )
         // light on top
-        drawOval(Brush.verticalGradient(listOf(Color(if (lit) 0x73FFFFFF else 0x52FFFFFF), Color.Transparent), c.y - r * .86f, c.y - r * .26f),
-            Offset(c.x - r * .56f, c.y - r * .86f), Size(r * 1.12f, r * .6f))
+        drawOval(Brush.verticalGradient(listOf(Color(if (lit) 0x59FFFFFF else 0x38FFFFFF), Color.Transparent), c.y - r * .86f, c.y - r * .26f),
+            Offset(c.x - r * .5f, c.y - r * .84f), Size(r * 1f, r * .5f))
         if (focused) drawCircle(Color(0x40BE96FF), r + 5.dp.toPx(), c, style = Stroke(5.dp.toPx()))
         else drawCircle(Color(0x24FFFFFF), r, c, style = Stroke(1.dp.toPx()))
     }, contentAlignment = Alignment.Center) {
@@ -164,16 +164,16 @@ fun BigOrb(label: String, icon: ImageVector, modifier: Modifier = Modifier, onCl
         modifier.onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Orb(170.dp, icon, f, iconSize = 78.dp)
-        Spacer(Modifier.height(if (f) 30.dp else 22.dp))
-        Text(label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+        Orb(118.dp, icon, f, iconSize = 52.dp)
+        Spacer(Modifier.height(if (f) 22.dp else 16.dp))
+        Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
             style = TextStyle(shadow = Shadow(if (f) Color(0xE6AA78FF) else Color(0x80000000), blurRadius = if (f) 18f else 8f)))
     }
 }
 
 /** small round 3D button */
 @Composable
-fun SmallOrb(icon: ImageVector, modifier: Modifier = Modifier, accent: Boolean = false, size: Dp = 50.dp, onClick: () -> Unit) {
+fun SmallOrb(icon: ImageVector, modifier: Modifier = Modifier, accent: Boolean = false, size: Dp = 40.dp, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Box(modifier.onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick)) {
         Orb(size, icon, f, accent, iconSize = size * 0.42f)
@@ -186,12 +186,12 @@ fun OrbPill(text: String, icon: ImageVector, modifier: Modifier = Modifier, onCl
     var f by remember { mutableStateOf(false) }
     Row(
         modifier.onFocusChanged { f = it.isFocused }.glass(RoundedCornerShape(30.dp), f)
-            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(end = 20.dp),
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Orb(50.dp, icon, false, accent = true, iconSize = 21.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Orb(38.dp, icon, false, accent = true, iconSize = 17.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

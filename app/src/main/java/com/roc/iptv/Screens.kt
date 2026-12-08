@@ -117,17 +117,17 @@ fun HomeScreen(a: AppState) {
     Box(Modifier.fillMaxSize()) {
         /* ---- top line */
         Row(Modifier.fillMaxWidth().padding(start = 44.dp, end = 44.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(84.dp))
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.roc_logo), null, Modifier.size(64.dp))
             Spacer(Modifier.width(26.dp))
-            Column(Modifier.width(300.dp).height(84.dp).glass(RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp)) {
-                T(Dates.day(now), 14, weight = FontWeight.SemiBold)
-                T(Dates.greeting(now) + (if (busy) " · " + L["refreshing"] else ""), 12, Color(0x99FFFFFF))
+            Column(Modifier.width(250.dp).height(66.dp).glass(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 7.dp)) {
+                T(Dates.day(now), 12, weight = FontWeight.SemiBold)
+                T(Dates.greeting(now) + (if (busy) " · " + L["refreshing"] else ""), 10, Color(0x99FFFFFF))
                 Spacer(Modifier.weight(1f))
-                T(Dates.time(now), 26, weight = FontWeight.Light)
+                T(Dates.time(now), 20, weight = FontWeight.Light)
             }
             Spacer(Modifier.width(28.dp))
             val days = Dates.daysLeft(a.expiry)
-            if (a.expiry.isNotBlank()) Column(Modifier.width(220.dp)) {
+            if (a.expiry.isNotBlank()) Column(Modifier.width(190.dp)) {
                 T(L["expiresIn"], 12, Color(0xB3FFFFFF))
                 Spacer(Modifier.height(9.dp))
                 Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1FFFFFFF))) {
@@ -139,13 +139,13 @@ fun HomeScreen(a: AppState) {
             }
             Spacer(Modifier.weight(1f))
             SmallOrb(Ico.user) { a.go(Screen.SETTINGS) }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             SmallOrb(Ico.refresh) { a.refresh() }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             SmallOrb(Ico.search) { a.go(Screen.SEARCH) }
         }
         /* ---- the 4 big orbs */
-        Row(Modifier.align(Alignment.Center).padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(64.dp)) {
+        Row(Modifier.align(Alignment.Center).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(70.dp)) {
             BigOrb(L["liveTv"], Ico.tv, Modifier.focusRequester(first)) { a.openLive() }
             BigOrb(L["movies"], Ico.film) { a.go(Screen.MOVIES) }
             BigOrb(L["series"], Ico.reel) { a.go(Screen.SERIES) }
@@ -153,12 +153,12 @@ fun HomeScreen(a: AppState) {
         }
         err?.let { T(it, 13, C.live, lines = 2, modifier = Modifier.align(Alignment.Center).padding(top = 330.dp)) }
         /* ---- bottom */
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 44.dp, bottom = 34.dp).glass(RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 44.dp, bottom = 30.dp).glass(RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp)) {
             InfoLine("MAC", a.store.deviceMac)
             InfoLine(L["subscription"], p.name)
             if (a.expiry.isNotBlank()) InfoLine(L["expires"], a.expiry)
         }
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OrbPill(L["fav"], Ico.heart) { a.openLive(FAVS) }
             OrbPill(L["changeSub"], Ico.list) { a.go(Screen.SETTINGS) }
             OrbPill(L["settings"], Ico.gear) { a.go(Screen.SETTINGS) }
@@ -168,9 +168,9 @@ fun HomeScreen(a: AppState) {
 
 @Composable
 private fun InfoLine(k: String, v: String) {
-    Row(Modifier.padding(vertical = 2.dp)) {
-        T(k, 12, Color(0x99FFFFFF), modifier = Modifier.width(92.dp))
-        T(v, 12, weight = FontWeight.SemiBold)
+    Row(Modifier.padding(vertical = 1.dp)) {
+        T(k, 10, Color(0x99FFFFFF), modifier = Modifier.width(80.dp))
+        T(v, 10, weight = FontWeight.SemiBold)
     }
 }
 

@@ -151,7 +151,7 @@ object L {
         "fav" to "Favoris", "addFav" to "Ajouter aux favoris", "remFav" to "Retirer des favoris", "loading" to "Chargement…", "play" to "Lire",
         "resume" to "Reprendre", "season" to "Saison", "settings" to "Paramètres", "add" to "Ajouter un abonnement", "save" to "Enregistrer",
         "retry" to "Réessayer", "back" to "Retour", "continue" to "Continuer", "noResults" to "Aucun résultat", "now" to "Maintenant",
-        "morning" to "Bonjour", "day" to "Bonjour", "evening" to "Bonsoir", "fullScreen" to "Plein écran", "changeSub" to "Changer d'abonnement",
+        "expires" to "Expire", "morning" to "Bonjour", "day" to "Bonjour", "evening" to "Bonsoir", "fullScreen" to "Plein écran", "changeSub" to "Changer d'abonnement",
         "expiresIn" to "L'abonnement expire dans", "days" to "jours", "subscription" to "Abonnement", "next" to "Ensuite", "hintMenu" to "Favoris",
         "playing" to "En lecture", "intro" to "Intro au démarrage", "on" to "Oui", "off" to "Non", "pastShows" to "Programmes passés", "hintLr" to "Chaînes", "hintUp" to "Catégories", "catchupDays" to "REPLAY %d JOURS",
     )
