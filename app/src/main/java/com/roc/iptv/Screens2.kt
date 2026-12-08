@@ -577,8 +577,20 @@ fun PlayerScreen(a: AppState) {
         val it = a.nowItem ?: return@LaunchedEffect
         if (live) epg = try { a.source?.epg(it).orEmpty() } catch (x: Exception) { emptyList() }
     }
+    var buffered by remember { mutableStateOf(0L) }
+    var res by remember { mutableStateOf("") }
     LaunchedEffect(req) {
-        while (true) { pos = e.exo.currentPosition to e.exo.duration.coerceAtLeast(0); delay(1_000) }
+        while (true) {
+            pos = e.exo.currentPosition to e.exo.duration.coerceAtLeast(0)
+            buffered = e.exo.totalBufferedDuration
+            res = e.exo.videoFormat?.let { f ->
+                val h = minOf(f.width, f.height).takeIf { it > 0 }?.let { "${it}p" } ?: ""
+                val fps = f.frameRate.takeIf { it > 0 }?.let { " · ${Math.round(it)}fps" } ?: ""
+                val mb = f.bitrate.takeIf { it > 0 }?.let { " · " + String.format(java.util.Locale.US, "%.1f Mbps", it / 1_000_000f) } ?: ""
+                h + fps + mb
+            } ?: ""
+            delay(1_000)
+        }
     }
     DisposableEffect(Unit) { onDispose { e.savePosition() } }
 
@@ -619,6 +631,19 @@ fun PlayerScreen(a: AppState) {
                 a.nowItem?.logo?.takeIf { it.isNotBlank() && live }?.let { AsyncImage(it, null, Modifier.size(54.dp, 36.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(10.dp)) }
                 T(a.nowTitle, 20, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Logo()
+            }
+            // thin line: how strong the signal of the channel is (how much picture is already loaded ahead)
+            if (live) {
+                val f = (buffered / 15_000f).coerceIn(0f, 1f)
+                val col = when { f > .6f -> Color(0xFF3EE08F); f > .25f -> Color(0xFFFFC14D); else -> Color(0xFFFF4D6D) }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(180.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+                        Box(Modifier.fillMaxWidth(f.coerceAtLeast(.04f)).fillMaxHeight().background(col))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    T(L["signal"] + " " + (when { f > .6f -> L["sigGood"]; f > .25f -> L["sigMid"]; else -> L["sigLow"] }) + (if (res.isNotBlank()) "  ·  $res" else ""), 11, Color(0xB3FFFFFF))
+                }
             }
             if (live) {
                 val now = epg.firstOrNull { it.now }
