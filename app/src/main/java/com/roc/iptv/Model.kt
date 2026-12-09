@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The three kinds of subscription Roc IPTV opens. It is only a player: no channels come with it. */
-enum class Kind { XTREAM, M3U, MAC }
+enum class Kind { XTREAM, M3U, MAC, FREE }
 
 data class Playlist(
     val id: String,

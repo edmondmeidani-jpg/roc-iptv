@@ -24,7 +24,7 @@ object Cloud {
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         Net.client.newCall(req).execute().use { r ->
             val t = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw IllegalStateException("cloud ${r.code}: " + t.take(120))
+            if (!r.isSuccessful) throw IllegalStateException(runCatching { JSONObject(t).optString("message") }.getOrNull()?.takeIf { it.isNotBlank() } ?: "cloud ${r.code}")
             t
         }
     }
@@ -34,6 +34,15 @@ object Cloud {
         val until = runCatching { java.time.OffsetDateTime.parse(o.optString("until")).toInstant().toEpochMilli() }.getOrDefault(0L)
         return Licence(o.optBoolean("ok", true), o.optBoolean("trial", true), o.optInt("days_left", 0), until)
     }
+
+    private fun licence(o: JSONObject): Licence {
+        val until = runCatching { java.time.OffsetDateTime.parse(o.optString("until")).toInstant().toEpochMilli() }.getOrDefault(0L)
+        return Licence(o.optBoolean("ok", true), o.optBoolean("trial", true), o.optInt("days_left", 0), until)
+    }
+
+    /** activation code bought from the seller */
+    suspend fun redeem(mac: String, key: String, code: String): Licence =
+        licence(JSONObject(rpc("roc_redeem", JSONObject().put("p_mac", mac).put("p_key", key).put("p_code", code))))
 
     suspend fun playlists(mac: String, key: String): List<Playlist> {
         val a = JSONArray(rpc("roc_get_playlists", JSONObject().put("p_mac", mac).put("p_key", key)))

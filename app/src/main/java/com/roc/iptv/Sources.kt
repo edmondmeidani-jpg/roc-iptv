@@ -46,6 +46,7 @@ object Sources {
         when (p.kind) {
             Kind.XTREAM -> XtreamSource(p.url, p.user, p.pass)
             Kind.MAC -> StalkerSource(p.url, p.mac.ifBlank { mac })
+            Kind.FREE -> FreeSource(p.url)
             Kind.M3U -> xtreamFromLink(p.url)?.let { (b, u, pw) -> XtreamSource(b, u, pw, m3uFallback = p.url) } ?: M3uSource(p.url)
         }
     }

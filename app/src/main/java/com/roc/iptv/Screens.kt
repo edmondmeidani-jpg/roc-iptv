@@ -287,6 +287,7 @@ fun SetupScreen(a: AppState) {
                     Spacer(Modifier.height(10.dp))
                     Field(L["mac"], mac, { mac = it.uppercase() })
                 }
+                Kind.FREE -> {}
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,6 +309,8 @@ fun SetupScreen(a: AppState) {
                 if (a.playlists.isNotEmpty()) { Spacer(Modifier.width(10.dp)); Pill(L["back"], strong = false) { a.goBack() || run { a.home(); true } } }
             }
             msg?.let { Spacer(Modifier.height(10.dp)); T(it, 13, C.live, lines = 3) }
+            Spacer(Modifier.height(16.dp))
+            FreeButtons(a)
         }
     }
 }
@@ -344,7 +347,11 @@ fun SettingsScreen(a: AppState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(0 to L["fast"], 1 to L["normal"], 2 to L["stable"]).forEach { (v, l) -> Pill(l, strong = b == v) { b = v; a.store.buffer = v } }
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
+                CodeBox(a)
+                Spacer(Modifier.height(14.dp))
+                FreeButtons(a)
+                Spacer(Modifier.height(14.dp))
                 T(L["intro"], 17, weight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 var intro by remember { mutableStateOf(a.store.intro) }
@@ -390,12 +397,51 @@ fun LockScreen(a: AppState) {
                 busy = true
                 scope.launch { a.syncCloud(); busy = false }
             }
+            Spacer(Modifier.height(18.dp))
+            CodeBox(a)
         }
         Spacer(Modifier.width(30.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             QrCode(Cloud.panelLink(a.store.deviceMac, a.store.deviceKey), 170.dp)
             Spacer(Modifier.height(10.dp))
             T(L["scanQr"], 12, C.dim, lines = 3, modifier = Modifier.width(200.dp))
+        }
+    }
+}
+
+
+/** box to type the activation code bought from the seller */
+@Composable
+fun CodeBox(a: AppState) {
+    var code by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Column {
+        T(L["codeTitle"], 14, weight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Field("", code, { code = it.uppercase().take(20) }, modifier = Modifier.width(220.dp))
+            Spacer(Modifier.width(10.dp))
+            Pill(if (busy) L["checking"] else L["activate"]) {
+                if (busy || code.isBlank()) return@Pill
+                busy = true; msg = null
+                scope.launch { msg = a.redeem(code) ?: L["codeOk"]; busy = false; if (!a.locked) code = "" }
+            }
+        }
+        msg?.let { Spacer(Modifier.height(6.dp)); T(it, 12, if (it == L["codeOk"]) Color(0xFF7CF2B0) else C.live, lines = 2) }
+    }
+}
+
+/** buttons that add the free, legal channels / films / series of a country */
+@Composable
+fun FreeButtons(a: AppState) {
+    T(L["freeTitle"], 14, weight = FontWeight.Bold)
+    T(L["freeText"], 11, C.dim, lines = 2)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("al" to "Shqipëri", "xk" to "Kosovë", "fr" to "France", "it" to "Italia", "de" to "Deutschland").forEach { (c, n) ->
+            Pill(n, strong = false) { a.addFree(c, n) }
         }
     }
 }

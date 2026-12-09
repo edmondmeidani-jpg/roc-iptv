@@ -80,6 +80,24 @@ class AppState(ctx: Context) {
             if (active == null && screen != Screen.INTRO) { back.clear(); screen = Screen.SETUP }
         }
     }
+    /** activation code: null when it worked, else the reason */
+    suspend fun redeem(code: String): String? = try {
+        val l = Cloud.redeem(store.deviceMac, store.deviceKey, code.trim())
+        licence = l; store.licence = l; null
+    } catch (e: Exception) {
+        when {
+            e.message?.contains("already used") == true -> L["codeUsed"]
+            e.message?.contains("not found") == true -> L["codeBad"]
+            else -> L["codeErr"] + " (" + (e.message ?: "") + ")"
+        }
+    }
+
+    /** free, public channels of a country (iptv-org lists) as a playlist */
+    fun addFree(country: String, title: String) {
+        val p = Playlist("free_$country", "${L["free"]} · $title", Kind.FREE, country, "", "", "")
+        if (playlists.none { it.id == p.id }) addPlaylist(p) else use(playlists.first { it.id == p.id })
+    }
+
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 
     val source: Source? get() { reloadTick; return active?.let { Sources.of(it, store.deviceMac) } }
