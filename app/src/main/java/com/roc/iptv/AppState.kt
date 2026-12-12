@@ -106,6 +106,10 @@ class AppState(ctx: Context) {
         if (playlists.none { it.id == p.id }) addPlaylist(p) else use(playlists.first { it.id == p.id })
     }
 
+    /** where the person was in Movies / Series (category, scroll, last film opened), so coming back lands on the same place */
+    class VodSpot(val cat: String, val index: Int = 0, val offset: Int = 0, val lastId: String? = null)
+    val vodSpot = HashMap<Section, VodSpot>()
+
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 
     val source: Source? get() { reloadTick; return active?.let { Sources.of(it, store.deviceMac) } }
@@ -135,6 +139,7 @@ class AppState(ctx: Context) {
         if (active == null) { back.clear(); screen = Screen.SETUP }
     }
     fun use(p: Playlist) {
+        vodSpot.clear()
         active = p
         store.activeId = p.id
         back.clear()

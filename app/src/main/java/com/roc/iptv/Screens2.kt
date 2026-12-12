@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -418,15 +420,17 @@ fun VodScreen(a: AppState, section: Section) {
     val p = a.active ?: return
     val src = a.source ?: return
     var cats by remember(p.id, section) { mutableStateOf<List<Category>?>(null) }
-    var cat by remember(p.id, section) { mutableStateOf(ALL) }
+    val spot = a.vodSpot[section]
+    var cat by remember(p.id, section) { mutableStateOf(spot?.cat ?: ALL) }
     var list by remember(p.id, section) { mutableStateOf<List<Item>?>(null) }
     var err by remember(p.id, section) { mutableStateOf<String?>(null) }
     val catFocus = remember { FocusRequester() }
     LaunchedEffect(p.id, section) {
         val c = try { src.categories(section) } catch (e: Exception) { err = e.message; emptyList() }
-        if (cat == ALL && c.isNotEmpty()) cat = c.first().id
+        if (spot == null && cat == ALL && c.isNotEmpty()) cat = c.first().id
         cats = c
-        runCatching { catFocus.requestFocus() }
+        // coming back from a film: the film itself gets the focus (in the grid), else the category list
+        if (spot?.lastId == null) runCatching { catFocus.requestFocus() }
     }
     LaunchedEffect(cat, cats, a.favVersion) {
         if (cats == null) return@LaunchedEffect
@@ -447,9 +451,10 @@ fun VodScreen(a: AppState, section: Section) {
                 val c = cats
                 if (c == null) Busy() else {
                     val rows = listOf(Category(RECENT, L["recent"]), Category(ALL, L["all"]), Category(FAV, L["fav"])) + c
-                    LazyColumn {
+                    val catState = rememberLazyListState((rows.indexOfFirst { it.id == cat } - 3).coerceAtLeast(0))
+                    LazyColumn(state = catState) {
                         itemsIndexed(rows, key = { _, it -> it.id }) { i, it ->
-                            TvRow(Modifier.then(if (i == 1) Modifier.focusRequester(catFocus) else Modifier), selected = it.id == cat, onClick = { cat = it.id }) { _ ->
+                            TvRow(Modifier.then(if (i == 1) Modifier.focusRequester(catFocus) else Modifier), selected = it.id == cat, onClick = { if (cat != it.id) { cat = it.id; a.vodSpot[section] = AppState.VodSpot(it.id) } }) { _ ->
                                 T(it.name, 13, Color.White, if (it.id == cat) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
                                 if (it.count >= 0) T(it.count.toString(), 12, C.dim)
                             }
@@ -463,7 +468,14 @@ fun VodScreen(a: AppState, section: Section) {
                 when {
                     l == null -> Busy()
                     l.isEmpty() -> T(L["noResults"], 14, C.dim, modifier = Modifier.padding(14.dp))
-                    else -> PosterGrid(l) { a.detail = it; a.go(Screen.DETAIL) }
+                    else -> {
+                        val here = a.vodSpot[section]?.takeIf { s -> s.cat == cat }
+                        val gs = remember(cat) { LazyGridState(here?.index ?: 0, here?.offset ?: 0) }
+                        PosterGrid(l, gs, here?.lastId) {
+                            a.vodSpot[section] = AppState.VodSpot(cat, gs.firstVisibleItemIndex, gs.firstVisibleItemScrollOffset, it.id)
+                            a.detail = it; a.go(Screen.DETAIL)
+                        }
+                    }
                 }
             }
         }
@@ -471,17 +483,24 @@ fun VodScreen(a: AppState, section: Section) {
 }
 
 @Composable
-fun PosterGrid(l: List<Item>, onClick: (Item) -> Unit) {
-    LazyVerticalGrid(GridCells.Adaptive(132.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(l, key = { it.section.name + it.id }) { Poster(it) { onClick(it) } }
+fun PosterGrid(l: List<Item>, state: LazyGridState = rememberLazyGridState(), focusId: String? = null, onClick: (Item) -> Unit) {
+    LazyVerticalGrid(GridCells.Adaptive(132.dp), state = state, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(l, key = { it.section.name + it.id }) {
+            if (it.id == focusId) {
+                // the film opened last time: focus goes back on it
+                val fr = remember { FocusRequester() }
+                Poster(it, Modifier.focusRequester(fr)) { onClick(it) }
+                LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+            } else Poster(it) { onClick(it) }
+        }
     }
 }
 
 @Composable
-fun Poster(it: Item, onClick: () -> Unit) {
+fun Poster(it: Item, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Column(
-        Modifier.scale(if (f) 1.06f else 1f).clip(RoundedCornerShape(10.dp)).background(if (f) C.focus else Color(0x1FFFFFFF))
+        modifier.scale(if (f) 1.06f else 1f).clip(RoundedCornerShape(10.dp)).background(if (f) C.focus else Color(0x1FFFFFFF))
             .border(if (f) 2.dp else 0.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
             .onFocusChanged { f = it.isFocused }.clickable(remember { MutableInteractionSource() }, null, onClick = onClick).padding(5.dp),
     ) {
