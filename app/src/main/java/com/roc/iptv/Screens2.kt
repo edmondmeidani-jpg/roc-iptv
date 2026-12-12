@@ -513,20 +513,34 @@ fun DetailScreen(a: AppState) {
         }
     }
     val pos = remember(it.id, a.screen) { a.store.position(p.id + ":" + it.id) }
-    Box(Modifier.fillMaxSize()) {
-        if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.18f)
+    var det by remember(it.id) { mutableStateOf<Details?>(null) }
+    LaunchedEffect(it.id) { det = runCatching { src.details(it) }.getOrNull() }
+    val poster = it.logo.ifBlank { det?.poster.orEmpty() }
+    val wide = det?.backdrop.orEmpty()
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0716))) {
+        // the film's own picture fills the background: the wide scene picture when the server has one, else the poster
+        val bg = wide.ifBlank { poster }
+        if (bg.isNotBlank()) AsyncImage(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (wide.isNotBlank()) 0.9f else 0.55f)
+        // dark on the left and at the bottom so the words stay easy to read
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+            0f to Color(0xF20B0716), 0.45f to Color(0xB30B0716), 1f to Color(0x330B0716))))
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            0.55f to Color.Transparent, 1f to Color(0xE60B0716))))
         Row(Modifier.fillMaxSize().padding(36.dp)) {
             Box(Modifier.width(220.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(Color(0x33000000)), contentAlignment = Alignment.Center) {
                 T(it.name.take(2).uppercase(), 40, C.dim, FontWeight.Bold)
-                if (it.logo.isNotBlank()) AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (poster.isNotBlank()) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Spacer(Modifier.width(30.dp))
             Column(Modifier.weight(1f)) {
                 T(it.name, 30, weight = FontWeight.Bold, lines = 2)
                 Spacer(Modifier.height(6.dp))
-                T(listOf(it.year, if (it.rating.isNotBlank() && it.rating != "0") "★ " + it.rating else "").filter { s -> s.isNotBlank() }.joinToString("   "), 14, C.gold)
+                val rating = it.rating.takeIf { r -> r.isNotBlank() && r != "0" } ?: det?.rating.orEmpty()
+                T(listOf(it.year.ifBlank { det?.year.orEmpty() }, if (rating.isNotBlank()) "★ $rating" else "", det?.duration.orEmpty(), det?.genre.orEmpty())
+                    .filter { s -> s.isNotBlank() }.joinToString("   ·   "), 14, C.gold, lines = 1)
                 Spacer(Modifier.height(10.dp))
-                if (it.plot.isNotBlank()) T(it.plot, 14, C.dim, lines = 5)
+                val plot = it.plot.ifBlank { det?.plot.orEmpty() }
+                if (plot.isNotBlank()) T(plot, 15, Color(0xFFE6E0F2), lines = 5)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (it.section == Section.MOVIES) {

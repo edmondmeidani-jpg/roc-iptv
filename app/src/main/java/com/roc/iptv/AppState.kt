@@ -18,7 +18,15 @@ class AppState(ctx: Context) {
         private set
     var active by mutableStateOf(store.playlists.firstOrNull { it.id == store.activeId } ?: store.playlists.firstOrNull())
         private set
-    var screen by mutableStateOf(if (store.intro) Screen.INTRO else if (active == null) Screen.SETUP else Screen.HOME)
+    private var screenState = mutableStateOf(if (store.intro) Screen.INTRO else if (active == null) Screen.SETUP else Screen.HOME)
+    /** changing screen: sound and picture only live on the channel list and the full-screen player –
+     *  going anywhere else (films, series, home, settings…) stops whatever was playing */
+    var screen: Screen
+        get() = screenState.value
+        set(v) {
+            if (v != Screen.LIVE && v != Screen.PLAYER && engine.current != null) engine.stop()
+            screenState.value = v
+        }
     fun afterIntro() { back.clear(); screen = if (active == null) Screen.SETUP else Screen.HOME }
     val back = mutableStateListOf<Screen>()
 

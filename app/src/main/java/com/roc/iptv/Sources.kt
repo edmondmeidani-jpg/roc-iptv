@@ -31,6 +31,8 @@ interface Source {
     suspend fun epg(item: Item): List<Epg> = emptyList()
     suspend fun catchup(item: Item, e: Epg): List<String> = emptyList()
     fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.PLAYER_UA)
+    /** big picture + story of a film / series (only some servers give it) */
+    suspend fun details(item: Item): Details? = null
     /** how many channels / films / series there are */
     suspend fun count(section: Section): Int? = runCatching { items(section, null).size }.getOrNull()
 }
@@ -185,6 +187,31 @@ class XtreamSource(url: String, private val user: String, private val pass: Stri
         }
         val l = loadAll(section)
         return if (categoryId == null) l else l.filter { it.categoryId == categoryId }
+    }
+
+    private val detailMem = java.util.concurrent.ConcurrentHashMap<String, Details>()
+    override suspend fun details(item: Item): Details? {
+        if (fallback != null || item.section == Section.LIVE) return null
+        detailMem[item.section.name + item.id]?.let { return it }
+        val url = if (item.section == Section.MOVIES) "$api&action=get_vod_info&vod_id=${item.id}" else "$api&action=get_series_info&series_id=${item.id}"
+        val o = runCatching { JSONObject(Net.get(url)) }.getOrNull() ?: return null
+        val info = o.optJSONObject("info") ?: return null
+        fun pic(v: Any?): String = when (v) {
+            is org.json.JSONArray -> (0 until v.length()).map { v.optString(it) }.firstOrNull { it.startsWith("http") }.orEmpty()
+            is String -> v.takeIf { it.startsWith("http") }.orEmpty()
+            else -> ""
+        }
+        val d = Details(
+            backdrop = pic(info.opt("backdrop_path")),
+            poster = listOf(info.optString("movie_image"), info.optString("cover_big"), info.optString("cover")).firstOrNull { it.startsWith("http") }.orEmpty(),
+            plot = listOf(info.optString("plot"), info.optString("description")).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty(),
+            genre = info.optString("genre").takeIf { it != "null" }.orEmpty(),
+            duration = info.optString("duration").takeIf { it != "null" && it != "00:00:00" }.orEmpty(),
+            year = listOf(info.optString("releasedate"), info.optString("releaseDate")).firstOrNull { it.length >= 4 }?.take(4).orEmpty(),
+            rating = info.optString("rating").takeIf { it != "null" && it != "0" }.orEmpty(),
+        )
+        detailMem[item.section.name + item.id] = d
+        return d
     }
 
     override suspend fun episodes(series: Item): List<Episode> {

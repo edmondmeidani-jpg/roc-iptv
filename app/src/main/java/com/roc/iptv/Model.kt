@@ -68,3 +68,6 @@ data class Epg(val start: Long, val end: Long, val title: String, val desc: Stri
 }
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+/** extra facts of one film / series from the server (big background picture, story, genre, length) */
+data class Details(val backdrop: String = "", val poster: String = "", val plot: String = "", val genre: String = "", val duration: String = "", val year: String = "", val rating: String = "")

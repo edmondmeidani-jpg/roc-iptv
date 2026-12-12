@@ -11,8 +11,8 @@ android {
         applicationId = "com.roc.iptv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.8.0"
+        versionCode = 21
+        versionName = "1.8.1"
     }
     buildTypes {
         release {
