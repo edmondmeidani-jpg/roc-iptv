@@ -1,0 +1,17 @@
+name: Keep the signing key
+
+# GitHub forgets a saved file after 7 days without use; this touches the key every week
+on:
+  schedule:
+    - cron: '23 4 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/roc-key
+          key: roc-iptv-release-key-v2
+      - run: ls -la ~/roc-key || echo "no key saved yet"

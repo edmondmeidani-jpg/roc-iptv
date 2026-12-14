@@ -66,6 +66,7 @@ fun Root(a: AppState) {
             Screen.SEARCH -> SearchScreen(a)
             Screen.SETTINGS -> SettingsScreen(a)
         }
+        UpdateDialog(a)
     }
 }
 

@@ -22,8 +22,27 @@ jobs:
       - name: Keep the same signing key between builds
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: roc-iptv-signing-key-v1
+          path: ~/roc-key
+          key: roc-iptv-release-key-v2
+      - name: Signing key (the same for every build)
+        env:
+          KS_B64: ${{ secrets.ROC_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ROC_KEY_PASS }}
+        run: |
+          mkdir -p ~/roc-key
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/roc-key/secret.jks
+            echo "ROC_KEYSTORE=$HOME/roc-key/secret.jks" >> $GITHUB_ENV
+            echo "ROC_KEY_PASS=$KS_PASS" >> $GITHUB_ENV
+          else
+            if [ ! -f ~/roc-key/roc.jks ]; then
+              keytool -genkeypair -keystore ~/roc-key/roc.jks -alias roc -keyalg RSA -keysize 2048 -validity 36500 \
+                -storepass rociptv-key -keypass rociptv-key -dname "CN=Roc IPTV, O=Roc, C=AL"
+            fi
+            echo "ROC_KEYSTORE=$HOME/roc-key/roc.jks" >> $GITHUB_ENV
+            echo "ROC_KEY_PASS=rociptv-key" >> $GITHUB_ENV
+          fi
+          keytool -list -keystore "$(grep ROC_KEYSTORE $GITHUB_ENV | tail -1 | cut -d= -f2)" -storepass "$(grep ROC_KEY_PASS $GITHUB_ENV | tail -1 | cut -d= -f2-)" | grep -i sha || true
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'

@@ -110,6 +110,11 @@ class AppState(ctx: Context) {
     class VodSpot(val cat: String, val index: Int = 0, val offset: Int = 0, val lastId: String? = null)
     val vodSpot = HashMap<Section, VodSpot>()
 
+    /** where the person was in Live (category + scroll), so coming back from full screen lands on the same channel */
+    class LiveSpot(val cat: String, val index: Int, val offset: Int)
+    var liveSpot: LiveSpot? = null
+    var liveCat: String? = null
+
     fun openLive(cat: String? = null) { liveStartCat = cat; go(Screen.LIVE) }
 
     val source: Source? get() { reloadTick; return active?.let { Sources.of(it, store.deviceMac) } }
@@ -119,7 +124,8 @@ class AppState(ctx: Context) {
     }
     fun goBack(): Boolean {
         if (back.isEmpty()) return false
-        if (screen == Screen.PLAYER) engine.stop()
+        val target = back.last()
+        if (screen == Screen.PLAYER && !(target == Screen.LIVE && engine.current?.live == true)) engine.stop()
         screen = back.removeAt(back.size - 1)
         return true
     }
@@ -139,7 +145,7 @@ class AppState(ctx: Context) {
         if (active == null) { back.clear(); screen = Screen.SETUP }
     }
     fun use(p: Playlist) {
-        vodSpot.clear()
+        vodSpot.clear(); liveSpot = null; liveCat = null
         active = p
         store.activeId = p.id
         back.clear()

@@ -11,13 +11,27 @@ android {
         applicationId = "com.roc.iptv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 22
-        versionName = "1.8.2"
+        // every build on GitHub gets a bigger number, so it installs over the old one
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = 1000 + run
+        versionName = "1.9.$run"
+        buildConfigField("int", "BUILD_NO", run.toString())
+    }
+    signingConfigs {
+        // one fixed key for every build (an update only installs over the app when the key is the same)
+        create("roc") {
+            System.getenv("ROC_KEYSTORE")?.let { ks ->
+                storeFile = file(ks)
+                storePassword = System.getenv("ROC_KEY_PASS")
+                keyAlias = System.getenv("ROC_KEY_ALIAS") ?: "roc"
+                keyPassword = System.getenv("ROC_KEY_PASS")
+            }
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (System.getenv("ROC_KEYSTORE") != null) signingConfigs.getByName("roc") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

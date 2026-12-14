@@ -159,7 +159,8 @@ fun LiveScreen(a: AppState) {
     var cats by remember(p.id, a.reloadTick) { mutableStateOf<List<Category>?>(null) }
     var allItems by remember(p.id, a.reloadTick) { mutableStateOf<List<Item>>(emptyList()) }
     var err by remember(p.id) { mutableStateOf<String?>(null) }
-    var cat by remember(p.id) { mutableStateOf(a.liveStartCat ?: ALL) }
+    var cat by remember(p.id) { mutableStateOf(a.liveStartCat ?: a.liveCat ?: ALL) }
+    LaunchedEffect(cat) { a.liveCat = cat; a.liveStartCat = null }
     var list by remember(p.id) { mutableStateOf<List<Item>?>(null) }
     var sel by remember(p.id) { mutableStateOf(a.nowItem?.takeIf { it.section == Section.LIVE }) }
     var epg by remember { mutableStateOf<List<Epg>?>(null) }
@@ -214,7 +215,8 @@ fun LiveScreen(a: AppState) {
                         Category(FAV, L["fav"], a.store.favorites(p.id).count { it.section == Section.LIVE }),
                         Category(CATCHUP, L["catchup"], allItems.count { it.archiveDays > 0 && !isHeader(it) }),
                     ) + c
-                    LazyColumn {
+                    val catSt = remember { androidx.compose.foundation.lazy.LazyListState((rows.indexOfFirst { it.id == cat } - 3).coerceAtLeast(0)) }
+                    LazyColumn(state = catSt) {
                         itemsIndexed(rows, key = { _, it -> it.id }) { i, it ->
                             TvRow(if (i == 1) Modifier.focusRequester(catFocus) else Modifier, selected = it.id == cat, height = 36.dp, onClick = { cat = it.id }) { f ->
                                 T(it.name, 12, if (f || it.id == cat) Color.White else Color(0xD9FFFFFF), if (it.id == cat) FontWeight.SemiBold else FontWeight.Normal, Modifier.weight(1f))
@@ -232,7 +234,13 @@ fun LiveScreen(a: AppState) {
                     l == null -> Busy()
                     l.isEmpty() -> T(L["noResults"], 12, Color(0x99FFFFFF), modifier = Modifier.padding(12.dp))
                     else -> {
-                        val st = rememberLazyListState(l.indexOfFirst { it.id == sel?.id }.coerceAtLeast(0))
+                        val st = remember(l) {
+                            val sp = a.liveSpot
+                            val at = l.indexOfFirst { it.id == sel?.id }
+                            if (sp != null && sp.cat == cat && sp.index < l.size && (at < 0 || at in sp.index..sp.index + 12)) androidx.compose.foundation.lazy.LazyListState(sp.index, sp.offset)
+                            else androidx.compose.foundation.lazy.LazyListState((at - 4).coerceAtLeast(0))
+                        }
+                        DisposableEffect(st, cat) { onDispose { a.liveSpot = AppState.LiveSpot(cat, st.firstVisibleItemIndex, st.firstVisibleItemScrollOffset) } }
                         val numbers = remember(l) { var n = 0; l.map { if (isHeader(it)) 0 else { n++; n } } }
                         LazyColumn(state = st) {
                             itemsIndexed(l, key = { i, it -> it.id + "#" + i }) { i, it ->
