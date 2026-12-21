@@ -11,6 +11,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -74,6 +77,7 @@ class Engine(private val ctx: Context, private val store: Store) {
         return ExoPlayer.Builder(ctx, renderers).setLoadControl(load)
             .build().apply {
             playWhenReady = true
+            trackSelectionParameters = subParams(trackSelectionParameters, store.subLang)
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     buffering = state == Player.STATE_BUFFERING
@@ -171,6 +175,45 @@ class Engine(private val ctx: Context, private val store: Store) {
         job?.cancel()
         error = why
         status = ""
+    }
+
+    /** subtitles: none unless the viewer picked a language (files marked "default" or "forced" are not turned on by themselves) */
+    private fun subParams(p: TrackSelectionParameters, lang: String): TrackSelectionParameters =
+        p.buildUpon()
+            .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED)
+            .setSelectUndeterminedTextLanguage(false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setPreferredTextLanguage(lang.ifBlank { null })
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, lang.isBlank())
+            .build()
+
+    /** one subtitle of the film that is playing */
+    class Sub(val label: String, val lang: String, val group: TrackGroup, val index: Int, val selected: Boolean)
+
+    fun subtitles(): List<Sub> {
+        val out = ArrayList<Sub>()
+        for (g in exo.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_TEXT) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                val lang = f.language.orEmpty()
+                val name = f.label?.takeIf { it.isNotBlank() }
+                    ?: lang.takeIf { it.isNotBlank() && it != "und" }?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.getDefault()).replaceFirstChar { c -> c.uppercase() } }
+                    ?: "Titra ${out.size + 1}"
+                out += Sub(name, lang, g.mediaTrackGroup, i, g.isTrackSelected(i))
+            }
+        }
+        return out
+    }
+
+    /** null = no subtitles; remembered for the next films */
+    fun chooseSub(s: Sub?) {
+        store.subLang = s?.lang?.ifBlank { "und" } ?: ""
+        var p = subParams(exo.trackSelectionParameters, store.subLang)
+        if (s != null) p = p.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(s.group, s.index)).build()
+        exo.trackSelectionParameters = p
     }
 
     fun retry() { current?.let { play(it) } }

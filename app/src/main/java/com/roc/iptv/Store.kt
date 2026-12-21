@@ -53,6 +53,11 @@ class Store(ctx: Context) {
         get() = prefs.getBoolean("intro", true)
         set(v) = prefs.edit().putBoolean("intro", v).apply()
 
+    /** language of the subtitles chosen by the viewer: "" = no subtitles (default), else a language code */
+    var subLang: String
+        get() = prefs.getString("sub_lang", "") ?: ""
+        set(v) = prefs.edit().putString("sub_lang", v).apply()
+
     /** buffer before playing: 0 fast, 1 normal, 2 stable */
     var buffer: Int
         get() = prefs.getInt("buffer", 1)

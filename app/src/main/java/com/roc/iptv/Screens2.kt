@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -615,9 +618,11 @@ fun PlayerScreen(a: AppState) {
     var epg by remember { mutableStateOf<List<Epg>>(emptyList()) }
     var pos by remember { mutableStateOf(0L to 0L) }
     var showList by remember { mutableStateOf(false) }
+    var showSubs by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     androidx.activity.compose.BackHandler(enabled = showList) { showList = false; runCatching { focus.requestFocus() } }
+    androidx.activity.compose.BackHandler(enabled = showSubs) { showSubs = false; runCatching { focus.requestFocus() } }
     LaunchedEffect(touch) { overlay = true; delay(4_500); overlay = false }
     LaunchedEffect(a.nowItem?.id, live) {
         epg = emptyList()
@@ -644,10 +649,11 @@ fun PlayerScreen(a: AppState) {
     Box(
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
             .onPreviewKeyEvent { k ->
-                if (k.type != KeyEventType.KeyDown || showList) return@onPreviewKeyEvent false
+                if (k.type != KeyEventType.KeyDown || showList || showSubs) return@onPreviewKeyEvent false
                 when (k.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_CAPTIONS, KeyEvent.KEYCODE_MENU -> { if (!live) showSubs = true; touch++; true }
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { if (live) a.zap(-1); touch++; true }
-                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (live) a.zap(1); touch++; true }
+                    KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (live) a.zap(1) else showSubs = true; touch++; true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { if (!live) e.exo.seekTo((e.exo.currentPosition - 10_000).coerceAtLeast(0)); touch++; true }
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (!live) e.exo.seekTo(e.exo.currentPosition + 10_000); touch++; true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -668,7 +674,8 @@ fun PlayerScreen(a: AppState) {
             showList = false
             runCatching { focus.requestFocus() }
         }
-        if (overlay) Column(
+        if (showSubs) SubtitlePanel(a, Modifier.align(Alignment.CenterEnd)) { showSubs = false; runCatching { focus.requestFocus() } }
+        if (overlay && !showSubs) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6120F24))))
                 .padding(horizontal = 36.dp, vertical = 24.dp),
@@ -714,6 +721,35 @@ fun PlayerScreen(a: AppState) {
                     T(clock(p), 12, C.dim, modifier = Modifier.weight(1f))
                     T(if (e.playing) "❚❚" else "▶", 12, Color.White)
                     T(clock(d), 12, C.dim, modifier = Modifier.weight(1f).padding(start = 0.dp), lines = 1)
+                }
+                Spacer(Modifier.height(6.dp))
+                T("▼  " + L["subs"], 11, C.dim)
+            }
+        }
+    }
+}
+
+/** Subtitles of the film: none, or a language the viewer picks (remembered for the next films). */
+@Composable
+fun SubtitlePanel(a: AppState, modifier: Modifier, close: () -> Unit) {
+    val e = a.engine
+    val subs = remember { e.subtitles() }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Column(
+        modifier.padding(24.dp).width(340.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xF0151A33))
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp)).padding(10.dp),
+    ) {
+        T(L["subs"], 17, weight = FontWeight.Bold, modifier = Modifier.padding(8.dp))
+        val none = subs.none { it.selected }
+        TvRow(Modifier.focusRequester(first), selected = none, onClick = { e.chooseSub(null); close() }) {
+            T((if (none) "✓  " else "     ") + L["subsOff"], 15, modifier = Modifier.weight(1f))
+        }
+        if (subs.isEmpty()) T(L["subsNone"], 13, C.dim, modifier = Modifier.padding(10.dp), lines = 3)
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            subs.forEach { s ->
+                TvRow(selected = s.selected, onClick = { e.chooseSub(s); close() }) {
+                    T((if (s.selected) "✓  " else "     ") + s.label, 15, modifier = Modifier.weight(1f))
                 }
             }
         }
