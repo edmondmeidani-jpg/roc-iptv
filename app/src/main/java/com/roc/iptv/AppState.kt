@@ -131,6 +131,17 @@ class AppState(ctx: Context) {
     }
     fun home() { back.clear(); screen = Screen.HOME }
 
+    /** the playlist being changed on the setup screen (null = adding a new one) */
+    var editing by mutableStateOf<Playlist?>(null)
+    fun startEdit(p: Playlist) { editing = p; go(Screen.SETUP) }
+    fun updatePlaylist(old: Playlist, p: Playlist) {
+        Sources.drop(old)
+        val l = if (playlists.any { it.id == old.id }) playlists.map { if (it.id == old.id) p else it } else playlists + p
+        store.playlists = l
+        playlists = l
+        editing = null
+        use(p)
+    }
     fun addPlaylist(p: Playlist) {
         val l = playlists.filterNot { it.id == p.id } + p
         store.playlists = l

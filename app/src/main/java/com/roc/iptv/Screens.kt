@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -236,12 +237,14 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, password: Bo
 
 @Composable
 fun SetupScreen(a: AppState) {
-    var kind by remember { mutableStateOf(Kind.XTREAM) }
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var mac by remember { mutableStateOf(a.store.deviceMac) }
+    val ed = a.editing
+    var kind by remember { mutableStateOf(ed?.kind?.takeIf { it != Kind.FREE } ?: Kind.XTREAM) }
+    var name by remember { mutableStateOf(ed?.name ?: "") }
+    var url by remember { mutableStateOf(ed?.url ?: "") }
+    var user by remember { mutableStateOf(ed?.user ?: "") }
+    var pass by remember { mutableStateOf(ed?.pass ?: "") }
+    var mac by remember { mutableStateOf(ed?.mac?.ifBlank { null } ?: a.store.deviceMac) }
+    DisposableEffect(Unit) { onDispose { a.editing = null } }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -265,6 +268,7 @@ fun SetupScreen(a: AppState) {
             }
         }
         Column(Modifier.weight(0.58f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(C.panel).padding(22.dp)) {
+            if (ed != null) { T(L["editTitle"] + " · " + ed.name, 16, C.gold, weight = FontWeight.Bold); Spacer(Modifier.height(10.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(Kind.XTREAM to "Xtream Codes", Kind.M3U to "M3U", Kind.MAC to "MAC Portal").forEach { (k, l) ->
                     Pill(l, strong = kind == k) { kind = k; msg = null }
@@ -295,19 +299,20 @@ fun SetupScreen(a: AppState) {
                 Pill(if (busy) L["checking"] else L["save"]) {
                     if (busy || url.isBlank()) return@Pill
                     busy = true; msg = null
-                    val p = Playlist(System.currentTimeMillis().toString(), name.ifBlank { url.substringAfter("//").substringBefore("/").substringBefore(":") },
+                    val p = Playlist(ed?.id ?: System.currentTimeMillis().toString(), name.ifBlank { url.substringAfter("//").substringBefore("/").substringBefore(":") },
                         kind, url.trim(), user.trim(), pass.trim(), if (kind == Kind.MAC) mac.trim() else "")
                     scope.launch {
                         try {
+                            if (ed != null) Sources.drop(ed)
                             a.expiry = Sources.of(p, a.store.deviceMac).login()
-                            a.addPlaylist(p)
+                            if (ed != null) a.updatePlaylist(ed, p) else a.addPlaylist(p)
                         } catch (e: Exception) {
                             msg = L["loginFail"] + " (" + (e.message ?: "") + ")"
                         }
                         busy = false
                     }
                 }
-                if (a.playlists.isNotEmpty()) { Spacer(Modifier.width(10.dp)); Pill(L["back"], strong = false) { a.goBack() || run { a.home(); true } } }
+                if (a.playlists.isNotEmpty()) { Spacer(Modifier.width(10.dp)); Pill(L["back"], strong = false) { a.editing = null; a.goBack() || run { a.home(); true } } }
             }
             msg?.let { Spacer(Modifier.height(10.dp)); T(it, 13, C.live, lines = 3) }
             Spacer(Modifier.height(16.dp))
@@ -338,6 +343,7 @@ fun SettingsScreen(a: AppState) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill("+ " + L["add"]) { a.go(Screen.SETUP) }
+                    a.active?.takeIf { it.kind != Kind.FREE }?.let { p -> Pill("✎ " + L["edit"], strong = false) { a.startEdit(p) } }
                     a.active?.let { p -> Pill(L["remove"] + " “" + p.name + "”", strong = false) { a.removePlaylist(p) } }
                 }
             }
